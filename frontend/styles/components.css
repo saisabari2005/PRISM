@@ -1,0 +1,843 @@
+/* 
+ * Resume Analyzer - Premium Component Styles v2.0
+ * Ultra-modern components with advanced animations
+ */
+
+/* ============================================
+   Header - Premium Sticky Nav
+   ============================================ */
+.header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    padding: var(--space-4) 0;
+    background: rgba(10, 14, 26, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border-color);
+    transition: all var(--transition-normal);
+}
+
+.header::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--color-primary), transparent);
+    opacity: 0.3;
+}
+
+.header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    font-size: var(--font-size-2xl);
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+}
+
+.logo-icon {
+    width: 48px;
+    height: 48px;
+    background: var(--gradient-primary);
+    border-radius: var(--radius-xl);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-2xl);
+    box-shadow: var(--shadow-glow-primary);
+    animation: glow 3s ease-in-out infinite;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.theme-toggle {
+    background: var(--bg-glass);
+    border: 1px solid var(--border-color);
+    font-size: var(--font-size-xl);
+}
+
+/* ============================================
+   Upload Zone - Premium Drop Area
+   ============================================ */
+.upload-zone {
+    position: relative;
+    border: 2px dashed var(--border-color);
+    border-radius: var(--radius-3xl);
+    padding: var(--space-20) var(--space-8);
+    text-align: center;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    background: var(--bg-glass);
+    overflow: hidden;
+}
+
+.upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, var(--color-primary-glow), transparent 70%);
+    opacity: 0;
+    transition: opacity var(--transition-normal);
+}
+
+.upload-zone:hover::before,
+.upload-zone.drag-over::before {
+    opacity: 0.15;
+}
+
+.upload-zone:hover,
+.upload-zone.drag-over {
+    border-color: var(--color-primary);
+    transform: scale(1.01);
+    box-shadow: var(--shadow-lg), 0 0 60px var(--color-primary-glow);
+}
+
+.upload-zone.has-file {
+    border-color: var(--color-success);
+    background: rgba(16, 185, 129, 0.05);
+}
+
+.upload-zone.has-file::before {
+    background: radial-gradient(circle at center, var(--color-success-glow), transparent 70%);
+    opacity: 0.15;
+}
+
+.upload-icon {
+    width: 100px;
+    height: 100px;
+    margin: 0 auto var(--space-6);
+    background: var(--gradient-primary);
+    border-radius: var(--radius-full);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-5xl);
+    color: white;
+    box-shadow: var(--shadow-lg), var(--shadow-glow-primary);
+    position: relative;
+    z-index: 1;
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.upload-title {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    margin-bottom: var(--space-3);
+    position: relative;
+    z-index: 1;
+}
+
+.upload-subtitle {
+    color: var(--text-muted);
+    font-size: var(--font-size-base);
+    margin-bottom: var(--space-6);
+    position: relative;
+    z-index: 1;
+}
+
+.upload-formats {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-3);
+    position: relative;
+    z-index: 1;
+}
+
+.format-badge {
+    padding: var(--space-2) var(--space-4);
+    background: var(--bg-elevated);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+    transition: all var(--transition-fast);
+}
+
+.format-badge:hover {
+    background: var(--color-primary);
+    color: white;
+    border-color: var(--color-primary);
+}
+
+.file-input {
+    display: none;
+}
+
+.file-preview {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    background: var(--bg-glass);
+    backdrop-filter: blur(10px);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--color-success);
+    margin-top: var(--space-6);
+    animation: slideUp var(--transition-slow) ease-out;
+}
+
+.file-preview-icon {
+    width: 56px;
+    height: 56px;
+    background: var(--gradient-success);
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: var(--font-size-2xl);
+    box-shadow: var(--shadow-glow-success);
+}
+
+.file-preview-info {
+    flex: 1;
+    text-align: left;
+}
+
+.file-preview-name {
+    font-weight: 600;
+    font-size: var(--font-size-lg);
+    color: var(--text-primary);
+}
+
+.file-preview-size {
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+
+/* ============================================
+   Score Cards - Premium Glassmorphism
+   ============================================ */
+.score-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-6);
+}
+
+.score-card {
+    padding: var(--space-8);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.score-card::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.03) 0%, transparent 50%);
+    animation: rotate 20s linear infinite;
+}
+
+@keyframes rotate {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.score-circle {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    margin: 0 auto var(--space-5);
+}
+
+.score-circle svg {
+    transform: rotate(-90deg);
+    filter: drop-shadow(0 0 10px var(--color-primary-glow));
+}
+
+.score-circle-bg {
+    fill: none;
+    stroke: var(--bg-elevated);
+    stroke-width: 10;
+}
+
+.score-circle-progress {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+    filter: drop-shadow(0 0 8px currentColor);
+}
+
+.score-circle-progress.overall {
+    stroke: url(#gradient-primary);
+}
+
+.score-circle-progress.match {
+    stroke: url(#gradient-success);
+}
+
+.score-circle-progress.ats {
+    stroke: url(#gradient-warning);
+}
+
+.score-value {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: var(--font-size-4xl);
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+}
+
+.score-label {
+    font-size: var(--font-size-base);
+    color: var(--text-secondary);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* ============================================
+   Skill Tags - Premium Chips
+   ============================================ */
+.skill-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.skill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    transition: all var(--transition-fast);
+    cursor: default;
+}
+
+.skill-tag.matched {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(52, 211, 153, 0.1));
+    color: var(--color-success-light);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
+}
+
+.skill-tag.matched:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 25px rgba(16, 185, 129, 0.3);
+}
+
+.skill-tag.missing {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(248, 113, 113, 0.1));
+    color: var(--color-error-light);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.15);
+}
+
+.skill-tag.missing:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 25px rgba(239, 68, 68, 0.3);
+}
+
+.skill-tag.neutral {
+    background: var(--bg-glass);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+}
+
+.skill-tag-icon {
+    font-size: var(--font-size-xs);
+}
+
+/* ============================================
+   Course Cards - Premium Design
+   ============================================ */
+.course-card {
+    display: flex;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border-radius: var(--radius-xl);
+    background: var(--bg-glass);
+    border: 1px solid var(--border-color);
+    transition: all var(--transition-normal);
+    position: relative;
+    overflow: hidden;
+    text-decoration: none;
+}
+
+.course-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--gradient-primary);
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.course-card:hover {
+    border-color: var(--color-primary);
+    transform: translateX(8px);
+    box-shadow: var(--shadow-lg), 0 0 30px var(--color-primary-glow);
+}
+
+.course-card:hover::before {
+    opacity: 1;
+}
+
+.course-platform-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-lg);
+    background: var(--gradient-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: var(--font-size-2xl);
+    box-shadow: var(--shadow-md);
+}
+
+.course-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.course-title {
+    font-weight: 600;
+    font-size: var(--font-size-base);
+    color: var(--text-primary);
+    margin-bottom: var(--space-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.course-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+    margin-bottom: var(--space-3);
+}
+
+.course-meta-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.course-skill-badge {
+    display: inline-block;
+    padding: var(--space-1) var(--space-3);
+    background: var(--gradient-primary);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-xs);
+    color: white;
+    font-weight: 600;
+}
+
+/* ============================================
+   Learning Path - Premium Timeline
+   ============================================ */
+.learning-path {
+    position: relative;
+    padding-left: var(--space-10);
+}
+
+.learning-path::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--color-primary), var(--color-accent));
+    border-radius: var(--radius-full);
+}
+
+.path-item {
+    position: relative;
+    padding-bottom: var(--space-8);
+    animation: slideUp var(--transition-slow) ease-out both;
+}
+
+.path-item:nth-child(1) {
+    animation-delay: 0.1s;
+}
+
+.path-item:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.path-item:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+.path-item:nth-child(4) {
+    animation-delay: 0.4s;
+}
+
+.path-item:last-child {
+    padding-bottom: 0;
+}
+
+.path-dot {
+    position: absolute;
+    left: calc(-1 * var(--space-10) + 8px);
+    top: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: var(--radius-full);
+    background: var(--gradient-primary);
+    border: 3px solid var(--bg-primary);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.path-week {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: var(--color-primary-light);
+    margin-bottom: var(--space-2);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.path-content {
+    padding: var(--space-5);
+    background: var(--bg-glass);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border-color);
+    transition: all var(--transition-normal);
+}
+
+.path-content:hover {
+    border-color: var(--border-color-hover);
+    transform: translateX(4px);
+}
+
+.path-skill {
+    font-weight: 700;
+    font-size: var(--font-size-lg);
+    color: var(--text-primary);
+    margin-bottom: var(--space-3);
+}
+
+.path-details {
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+    line-height: 1.8;
+}
+
+/* ============================================
+   Improvements - Premium Cards
+   ============================================ */
+.improvements-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.improvement-item {
+    display: flex;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    background: var(--bg-glass);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid;
+    transition: all var(--transition-normal);
+    animation: slideUp var(--transition-slow) ease-out both;
+}
+
+.improvement-item:nth-child(1) {
+    animation-delay: 0.1s;
+}
+
+.improvement-item:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.improvement-item:nth-child(3) {
+    animation-delay: 0.2s;
+}
+
+.improvement-item:nth-child(4) {
+    animation-delay: 0.25s;
+}
+
+.improvement-item:nth-child(5) {
+    animation-delay: 0.3s;
+}
+
+.improvement-item:hover {
+    transform: translateX(8px);
+    box-shadow: var(--shadow-lg);
+}
+
+.improvement-item.high {
+    border-left-color: var(--color-error);
+}
+
+.improvement-item.medium {
+    border-left-color: var(--color-warning);
+}
+
+.improvement-item.low {
+    border-left-color: var(--color-success);
+}
+
+.improvement-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: var(--font-size-base);
+}
+
+.improvement-item.high .improvement-icon {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.3), rgba(239, 68, 68, 0.1));
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+}
+
+.improvement-item.medium .improvement-icon {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(245, 158, 11, 0.1));
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.2);
+}
+
+.improvement-item.low .improvement-icon {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.3), rgba(16, 185, 129, 0.1));
+    box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
+}
+
+.improvement-content {
+    flex: 1;
+}
+
+.improvement-issue {
+    font-weight: 600;
+    font-size: var(--font-size-base);
+    color: var(--text-primary);
+    margin-bottom: var(--space-2);
+}
+
+.improvement-suggestion {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+/* ============================================
+   Loading - Premium Animation
+   ============================================ */
+.loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 14, 26, 0.95);
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: var(--z-modal);
+}
+
+.loading-spinner {
+    width: 80px;
+    height: 80px;
+    border: 4px solid var(--bg-elevated);
+    border-top-color: var(--color-primary);
+    border-right-color: var(--color-accent);
+    border-radius: var(--radius-full);
+    animation: spin 1s linear infinite;
+    margin-bottom: var(--space-6);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.loading-text {
+    font-size: var(--font-size-xl);
+    font-weight: 600;
+    color: var(--text-primary);
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.skeleton {
+    background: linear-gradient(90deg,
+            var(--bg-elevated) 25%,
+            var(--bg-tertiary) 50%,
+            var(--bg-elevated) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: var(--radius-lg);
+}
+
+/* ============================================
+   Section Layout - Premium
+   ============================================ */
+.section {
+    padding: var(--space-12) 0;
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-8);
+}
+
+.section-title {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.section-subtitle {
+    font-size: var(--font-size-base);
+    color: var(--text-muted);
+    margin-top: var(--space-2);
+}
+
+/* ============================================
+   Dashboard Layout - Premium Grid
+   ============================================ */
+.dashboard {
+    display: grid;
+    grid-template-columns: 1fr 2fr 1fr;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+}
+
+.dashboard-left,
+.dashboard-center,
+.dashboard-right {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+
+@media (max-width: 1200px) {
+    .dashboard {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .dashboard-right {
+        grid-column: span 2;
+    }
+}
+
+@media (max-width: 768px) {
+    .dashboard {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-right {
+        grid-column: 1;
+    }
+
+    .score-cards {
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+    }
+}
+
+/* ============================================
+   Results Container
+   ============================================ */
+.results-container {
+    display: none;
+}
+
+.results-container.active {
+    display: block;
+    animation: fadeIn var(--transition-slow) ease-out;
+}
+
+/* ============================================
+   Empty State - Premium Design
+   ============================================ */
+.empty-state {
+    text-align: center;
+    padding: var(--space-16);
+    color: var(--text-muted);
+}
+
+.empty-state-icon {
+    font-size: var(--font-size-6xl);
+    margin-bottom: var(--space-6);
+    opacity: 0.3;
+    filter: grayscale(50%);
+}
+
+.empty-state-title {
+    font-size: var(--font-size-xl);
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: var(--space-3);
+}
+
+.empty-state-text {
+    font-size: var(--font-size-base);
+    max-width: 300px;
+    margin: 0 auto;
+    line-height: 1.6;
+}
+
+/* ============================================
+   Badges
+   ============================================ */
+.priority-badge {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.priority-badge.high {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.3), rgba(239, 68, 68, 0.1));
+    color: var(--color-error-light);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.priority-badge.medium {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(245, 158, 11, 0.1));
+    color: var(--color-warning-light);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.priority-badge.low {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.3), rgba(16, 185, 129, 0.1));
+    color: var(--color-success-light);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}

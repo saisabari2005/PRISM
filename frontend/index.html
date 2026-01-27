@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="AI-powered resume analyzer with skill gap detection, ATS scoring, and personalized course recommendations">
+    <title>Resume Analyzer Pro - AI-Powered Resume Analysis</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="styles/main.css">
+    <link rel="stylesheet" href="styles/components.css">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📄</text></svg>">
+</head>
+
+<body>
+    <!-- SVG Gradients for Score Circles -->
+    <svg width="0" height="0" style="position: absolute;">
+        <defs>
+            <linearGradient id="gradient-primary" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#6366f1" />
+                <stop offset="50%" stop-color="#8b5cf6" />
+                <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+            <linearGradient id="gradient-success" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#059669" />
+                <stop offset="50%" stop-color="#10b981" />
+                <stop offset="100%" stop-color="#34d399" />
+            </linearGradient>
+            <linearGradient id="gradient-warning" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#d97706" />
+                <stop offset="50%" stop-color="#f59e0b" />
+                <stop offset="100%" stop-color="#fbbf24" />
+            </linearGradient>
+        </defs>
+    </svg>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    <div class="logo-icon">📄</div>
+                    <div>
+                        <span
+                            style="background: linear-gradient(135deg, #c4b5fd 0%, #818cf8 50%, #6366f1 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Resume
+                            Analyzer</span>
+                        <span
+                            style="font-size: 0.6em; font-weight: 500; color: var(--text-muted); display: block; margin-top: -4px;">AI-Powered
+                            Analysis</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-icon theme-toggle" id="themeToggle" title="Toggle theme">
+                        🌙
+                    </button>
+                    <button class="btn btn-secondary" id="helpBtn">
+                        ❓ Help
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+        <!-- Hero Section -->
+        <section class="section" id="heroSection" style="text-align: center; padding: 3rem 0;">
+            <h1 style="font-size: 3rem; margin-bottom: 1rem;">
+                <span
+                    style="background: linear-gradient(135deg, #c4b5fd 0%, #818cf8 50%, #6366f1 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Analyze
+                    Your Resume</span>
+            </h1>
+            <p style="font-size: 1.25rem; color: var(--text-secondary); max-width: 600px; margin: 0 auto 2rem;">
+                Get instant AI-powered feedback on your resume with industry-standard scoring, skill gap analysis, and
+                personalized recommendations.
+            </p>
+            <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 1rem;">
+                <div class="feature-badge">✨ AI-Powered Analysis</div>
+                <div class="feature-badge">📊 ATS Score Check</div>
+                <div class="feature-badge">🎯 Skill Gap Detection</div>
+                <div class="feature-badge">📚 Course Recommendations</div>
+            </div>
+        </section>
+
+        <!-- Upload Section -->
+        <section class="section" id="uploadSection">
+            <div class="grid grid-2" style="align-items: start; gap: 2rem;">
+                <!-- Left: Upload Zone -->
+                <div class="card" style="height: 100%;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                        <span style="font-size: 1.5rem;">📤</span>
+                        <h2 class="section-title" style="margin: 0;">Upload Resume</h2>
+                    </div>
+                    <div class="upload-zone" id="uploadZone">
+                        <input type="file" class="file-input" id="fileInput" accept=".pdf,.docx,.doc,.txt">
+                        <div class="upload-icon">📁</div>
+                        <h3 class="upload-title">Drop your resume here</h3>
+                        <p class="upload-subtitle">or click to browse files</p>
+                        <div class="upload-formats">
+                            <span class="format-badge">PDF</span>
+                            <span class="format-badge">DOCX</span>
+                            <span class="format-badge">TXT</span>
+                        </div>
+                    </div>
+
+                    <!-- File Preview (hidden initially) -->
+                    <div class="file-preview hidden" id="filePreview">
+                        <div class="file-preview-icon">✅</div>
+                        <div class="file-preview-info">
+                            <div class="file-preview-name" id="fileName">resume.pdf</div>
+                            <div class="file-preview-size" id="fileSize">245 KB</div>
+                        </div>
+                        <button class="btn btn-ghost" id="removeFile">✕</button>
+                    </div>
+                </div>
+
+                <!-- Right: Job Description -->
+                <div class="card" style="height: 100%;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                        <span style="font-size: 1.5rem;">🎯</span>
+                        <h2 class="section-title" style="margin: 0;">Target Job</h2>
+                    </div>
+                    <p class="text-muted mb-4" style="margin-bottom: 1rem;">Paste the job description for accurate skill
+                        matching (optional but recommended)</p>
+                    <div class="form-group">
+                        <textarea class="form-textarea" id="jobDescription" placeholder="Paste the job description here...
+
+Example:
+We are looking for a Full Stack Developer with experience in:
+- React.js and Node.js
+- RESTful APIs
+- PostgreSQL or MongoDB
+- Git and CI/CD pipelines
+- 3+ years of experience
+..." rows="10" style="min-height: 250px;"></textarea>
+                    </div>
+                    <button class="btn btn-primary btn-lg" id="analyzeBtn" disabled
+                        style="width: 100%; margin-top: 1rem;">
+                        🔍 Analyze Resume
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Results Section (hidden initially) -->
+        <section class="results-container" id="resultsSection">
+            <!-- Score Summary -->
+            <div class="section" style="padding-top: 2rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 2rem;">
+                    <span style="font-size: 1.5rem;">📊</span>
+                    <h2 class="section-title" style="margin: 0;">Analysis Summary</h2>
+                </div>
+                <div class="score-cards">
+                    <!-- Overall Score -->
+                    <div class="card score-card">
+                        <div class="score-circle">
+                            <svg viewBox="0 0 120 120">
+                                <circle class="score-circle-bg" cx="60" cy="60" r="52" />
+                                <circle class="score-circle-progress overall" cx="60" cy="60" r="52"
+                                    stroke-dasharray="326.7" stroke-dashoffset="326.7" id="overallCircle" />
+                            </svg>
+                            <div class="score-value" id="overallScore">--</div>
+                        </div>
+                        <div class="score-label">Overall Score<br><small style="opacity: 0.6; font-weight: 400;">out of
+                                1000</small></div>
+                    </div>
+
+                    <!-- Job Match -->
+                    <div class="card score-card">
+                        <div class="score-circle">
+                            <svg viewBox="0 0 120 120">
+                                <circle class="score-circle-bg" cx="60" cy="60" r="52" />
+                                <circle class="score-circle-progress match" cx="60" cy="60" r="52"
+                                    stroke-dasharray="326.7" stroke-dashoffset="326.7" id="matchCircle" />
+                            </svg>
+                            <div class="score-value" id="matchScore">--%</div>
+                        </div>
+                        <div class="score-label">Job Match</div>
+                    </div>
+
+                    <!-- ATS Score -->
+                    <div class="card score-card">
+                        <div class="score-circle">
+                            <svg viewBox="0 0 120 120">
+                                <circle class="score-circle-bg" cx="60" cy="60" r="52" />
+                                <circle class="score-circle-progress ats" cx="60" cy="60" r="52"
+                                    stroke-dasharray="326.7" stroke-dashoffset="326.7" id="atsCircle" />
+                            </svg>
+                            <div class="score-value" id="atsScore">--</div>
+                        </div>
+                        <div class="score-label">ATS Compatibility</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dashboard Grid -->
+            <div class="dashboard">
+                <!-- Left: Skills -->
+                <div class="dashboard-left">
+                    <div class="card">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                            <span style="font-size: 1.25rem;">🎯</span>
+                            <h3 class="section-title" style="margin: 0; font-size: 1.25rem;">Skills Analysis</h3>
+                        </div>
+
+                        <div class="mb-6" style="margin-bottom: 2rem;">
+                            <h4 class="text-secondary mb-2"
+                                style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.9rem;">
+                                <span style="color: var(--color-success);">✅</span> Matched Skills
+                            </h4>
+                            <div class="skill-tags" id="matchedSkills">
+                                <!-- Filled by JS -->
+                            </div>
+                        </div>
+
+                        <div>
+                            <h4 class="text-secondary mb-2"
+                                style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.9rem;">
+                                <span style="color: var(--color-error);">❌</span> Missing Skills
+                            </h4>
+                            <div class="skill-tags" id="missingSkills">
+                                <!-- Filled by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Center: Improvements -->
+                <div class="dashboard-center">
+                    <div class="card">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                            <span style="font-size: 1.25rem;">✏️</span>
+                            <h3 class="section-title" style="margin: 0; font-size: 1.25rem;">Improvement Suggestions
+                            </h3>
+                        </div>
+                        <div class="improvements-list" id="improvementsList">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Summary -->
+                    <div class="card">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                            <span style="font-size: 1.25rem;">📝</span>
+                            <h3 class="section-title" style="margin: 0; font-size: 1.25rem;">Summary</h3>
+                        </div>
+                        <p class="text-secondary" id="analysisSummary" style="line-height: 1.8; font-size: 1rem;">
+                            <!-- Filled by JS -->
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right: Courses & Learning Path -->
+                <div class="dashboard-right">
+                    <div class="card">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                            <span style="font-size: 1.25rem;">🎬</span>
+                            <h3 class="section-title" style="margin: 0; font-size: 1.25rem;">Recommended Courses</h3>
+                        </div>
+                        <div id="coursesList" style="display: flex; flex-direction: column; gap: 1rem;">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                            <span style="font-size: 1.25rem;">📈</span>
+                            <h3 class="section-title" style="margin: 0; font-size: 1.25rem;">Learning Path</h3>
+                        </div>
+                        <div class="learning-path" id="learningPath">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analyze Another Button -->
+            <div class="text-center mt-8 mb-8" style="padding: 3rem 0;">
+                <button class="btn btn-secondary btn-lg" id="analyzeAnotherBtn">
+                    📤 Analyze Another Resume
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer style="padding: 2rem 0; text-align: center; border-top: 1px solid var(--border-color); margin-top: 2rem;">
+        <div class="container">
+            <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0;">
+                📄 Resume Analyzer Pro • AI-Powered Resume Analysis • Made with ❤️
+            </p>
+        </div>
+    </footer>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay hidden" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <p class="loading-text">Analyzing your resume...</p>
+        <p style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem;">This may take a few seconds</p>
+    </div>
+
+    <!-- Help Modal -->
+    <div class="modal-overlay hidden" id="helpModal">
+        <div class="modal"
+            style="background: var(--bg-secondary); border-radius: var(--radius-2xl); padding: 2rem; max-width: 500px; border: 1px solid var(--border-color); box-shadow: var(--shadow-2xl);">
+            <h2 style="margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;">
+                <span>❓</span> How to Use
+            </h2>
+            <ol style="color: var(--text-secondary); line-height: 2; padding-left: 1.5rem;">
+                <li>Upload your resume (PDF, DOCX, or TXT)</li>
+                <li>Optionally paste a job description for accurate matching</li>
+                <li>Click "Analyze Resume" to get AI-powered feedback</li>
+                <li>Review your scores, skill gaps, and improvements</li>
+                <li>Check recommended courses to upskill</li>
+            </ol>
+            <button class="btn btn-primary" id="closeHelpModal" style="width: 100%; margin-top: 1.5rem;">Got
+                it!</button>
+        </div>
+    </div>
+
+    <!-- Custom Styles for New Elements -->
+    <style>
+        .feature-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-full);
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            backdrop-filter: blur(10px);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1100;
+            padding: 1rem;
+        }
+
+        .modal-overlay.hidden {
+            display: none;
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--color-primary);
+        }
+
+        /* Selection */
+        ::selection {
+            background: var(--color-primary);
+            color: white;
+        }
+    </style>
+
+    <!-- Scripts -->
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/app.js"></script>
+
+    <!-- Help Modal Script -->
+    <script>
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            document.getElementById('helpModal').classList.remove('hidden');
+        });
+        document.getElementById('closeHelpModal').addEventListener('click', () => {
+            document.getElementById('helpModal').classList.add('hidden');
+        });
+        document.getElementById('helpModal').addEventListener('click', (e) => {
+            if (e.target.id === 'helpModal') {
+                document.getElementById('helpModal').classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+
+</html>

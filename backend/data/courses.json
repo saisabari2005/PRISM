@@ -1,0 +1,1574 @@
+{
+    "courses": {
+        "programming_languages": {
+            "Python": [
+                {
+                    "title": "100 Days of Code: The Complete Python Pro Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/100-days-of-code/",
+                    "duration": "60 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Python for Everybody Specialization",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/python",
+                    "duration": "8 months",
+                    "rating": "4.8",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Complete Python Developer in 2024",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/complete-python-developer-zero-to-mastery/",
+                    "duration": "31 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Python Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=JJmcL1N2KQs",
+                    "duration": "12 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "JavaScript": [
+                {
+                    "title": "The Complete JavaScript Course 2024",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-javascript-course/",
+                    "duration": "69 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "JavaScript: Understanding the Weird Parts",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/understand-javascript/",
+                    "duration": "12 hours",
+                    "rating": "4.8",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "JavaScript Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=PkZNo7MFNFg",
+                    "duration": "3 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Modern JavaScript From The Beginning",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/modern-javascript-from-the-beginning/",
+                    "duration": "36 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "TypeScript": [
+                {
+                    "title": "Understanding TypeScript",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/understanding-typescript/",
+                    "duration": "15 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "TypeScript: The Complete Developer's Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/typescript-the-complete-developers-guide/",
+                    "duration": "27 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "TypeScript Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=BwuLxPH8IDs",
+                    "duration": "5 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Java": [
+                {
+                    "title": "Java Programming Masterclass",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/java-the-complete-java-developer-course/",
+                    "duration": "80 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Java Programming and Software Engineering Fundamentals",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/java-programming",
+                    "duration": "5 months",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Java Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=eIrMbAQSU34",
+                    "duration": "12 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "C++": [
+                {
+                    "title": "Beginning C++ Programming",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/beginning-c-plus-plus-programming/",
+                    "duration": "46 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "C++ For C Programmers",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/c-plus-plus-a",
+                    "duration": "4 weeks",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "C++ Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=vLnPwxZdW4Y",
+                    "duration": "4 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "C#": [
+                {
+                    "title": "Complete C# Masterclass",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/complete-csharp-masterclass/",
+                    "duration": "46 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "C# Fundamentals",
+                    "platform": "Pluralsight",
+                    "url": "https://www.pluralsight.com/courses/csharp-fundamentals-dev",
+                    "duration": "6 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Go": [
+                {
+                    "title": "Go: The Complete Developer's Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/go-the-complete-developers-guide/",
+                    "duration": "9 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Programming with Google Go Specialization",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/google-golang",
+                    "duration": "3 months",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ],
+            "Rust": [
+                {
+                    "title": "The Rust Programming Language",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/rust-lang/",
+                    "duration": "14 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Rust Tutorial Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=ygL_xcavzQ4",
+                    "duration": "3 hours",
+                    "rating": "4.4",
+                    "level": "beginner"
+                }
+            ],
+            "Ruby": [
+                {
+                    "title": "The Complete Ruby on Rails Developer Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-ruby-on-rails-developer-course/",
+                    "duration": "46 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Ruby Essential Training",
+                    "platform": "LinkedIn Learning",
+                    "url": "https://www.linkedin.com/learning/ruby-essential-training",
+                    "duration": "4 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "PHP": [
+                {
+                    "title": "PHP for Beginners",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/php-for-beginners-/",
+                    "duration": "37 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "PHP with Laravel for Beginners",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/php-with-laravel-for-beginners-become-a-master-in-laravel/",
+                    "duration": "42 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Swift": [
+                {
+                    "title": "iOS & Swift - The Complete iOS App Development Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/ios-13-app-development-bootcamp/",
+                    "duration": "55 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Swift 5 Essential Training",
+                    "platform": "LinkedIn Learning",
+                    "url": "https://www.linkedin.com/learning/swift-5-essential-training",
+                    "duration": "4 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Kotlin": [
+                {
+                    "title": "Kotlin for Android: Beginner to Advanced",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/devslopes-android-kotlin/",
+                    "duration": "20 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Kotlin for Java Developers",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/kotlin-for-java-developers",
+                    "duration": "5 weeks",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                }
+            ],
+            "SQL": [
+                {
+                    "title": "The Complete SQL Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-sql-bootcamp/",
+                    "duration": "9 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "SQL for Data Science",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/sql-for-data-science",
+                    "duration": "4 weeks",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "MySQL Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=7S_tz1z_5bA",
+                    "duration": "3 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "web_development": {
+            "React": [
+                {
+                    "title": "React - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/react-the-complete-guide-incl-redux/",
+                    "duration": "68 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Complete React Developer",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/complete-react-developer-zero-to-mastery/",
+                    "duration": "40 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "React JS Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=w7ejDZ8SWv8",
+                    "duration": "2 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "React Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=SqcY0GlETPk",
+                    "duration": "4 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Angular": [
+                {
+                    "title": "Angular - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-guide-to-angular-2/",
+                    "duration": "37 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Angular Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=3dHNOWTI7H8",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Vue.js": [
+                {
+                    "title": "Vue - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/vuejs-2-the-complete-guide/",
+                    "duration": "32 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Vue JS Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=qZXt1Aom3Cs",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Next.js": [
+                {
+                    "title": "Next.js & React - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/nextjs-react-the-complete-guide/",
+                    "duration": "25 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Next.js 14 Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=wm5gMKuwSYk",
+                    "duration": "5 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ],
+            "Node.js": [
+                {
+                    "title": "The Complete Node.js Developer Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-nodejs-developer-course-2/",
+                    "duration": "35 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Node.js, Express, MongoDB & More",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/nodejs-express-mongodb-bootcamp/",
+                    "duration": "42 hours",
+                    "rating": "4.8",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Node.js Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=TlB_eWDSMt4",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Express.js": [
+                {
+                    "title": "Just Express",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/just-express-with-a-bunch-of-node-and-http-in-detail/",
+                    "duration": "12 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Express JS Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=L72fhGm1tfE",
+                    "duration": "1.5 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Django": [
+                {
+                    "title": "Python and Django Full Stack Web Developer Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/python-and-django-full-stack-web-developer-bootcamp/",
+                    "duration": "32 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Django for Everybody Specialization",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/django",
+                    "duration": "3 months",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                }
+            ],
+            "Flask": [
+                {
+                    "title": "REST APIs with Flask and Python",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/rest-api-flask-and-python/",
+                    "duration": "17 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Flask Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=Z1RJmh_OqeA",
+                    "duration": "2 hours",
+                    "rating": "4.4",
+                    "level": "beginner"
+                }
+            ],
+            "FastAPI": [
+                {
+                    "title": "FastAPI - The Complete Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/fastapi-the-complete-course/",
+                    "duration": "12 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "FastAPI Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=7t2alSnE2-I",
+                    "duration": "6 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ],
+            "HTML": [
+                {
+                    "title": "Build Responsive Real-World Websites with HTML and CSS",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/design-and-develop-a-killer-website-with-html5-and-css3/",
+                    "duration": "37 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "HTML Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=pQN-pnXPaVg",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "CSS": [
+                {
+                    "title": "Advanced CSS and Sass",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/advanced-css-and-sass/",
+                    "duration": "28 hours",
+                    "rating": "4.8",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "CSS Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=yfoY53QXEnI",
+                    "duration": "1.5 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Tailwind CSS": [
+                {
+                    "title": "Tailwind CSS From Scratch",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/tailwind-from-scratch/",
+                    "duration": "12 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Tailwind CSS Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=UBOj6rqRUME",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Bootstrap": [
+                {
+                    "title": "Bootstrap 5 From Scratch",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/bootstrap-from-scratch/",
+                    "duration": "12 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Bootstrap 5 Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=4sosXZsdy-s",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "mobile_development": {
+            "React Native": [
+                {
+                    "title": "React Native - The Practical Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/react-native-the-practical-guide/",
+                    "duration": "28 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "The Complete React Native + Hooks Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-react-native-and-redux-course/",
+                    "duration": "38 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Flutter": [
+                {
+                    "title": "The Complete Flutter Development Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/flutter-bootcamp-with-dart/",
+                    "duration": "28 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Flutter & Dart - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/learn-flutter-dart-to-build-ios-android-apps/",
+                    "duration": "42 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "iOS": [
+                {
+                    "title": "iOS & Swift - The Complete iOS App Development Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/ios-13-app-development-bootcamp/",
+                    "duration": "55 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "iOS Development with Swift",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/app-development",
+                    "duration": "5 months",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Android": [
+                {
+                    "title": "The Complete Android 14 Developer Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-android-oreo-developer-course/",
+                    "duration": "65 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Android Basics in Kotlin",
+                    "platform": "Google",
+                    "url": "https://developer.android.com/courses/android-basics-kotlin/course",
+                    "duration": "Self-paced",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "databases": {
+            "MongoDB": [
+                {
+                    "title": "MongoDB - The Complete Developer's Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/mongodb-the-complete-developers-guide/",
+                    "duration": "17 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "MongoDB University Courses",
+                    "platform": "MongoDB",
+                    "url": "https://learn.mongodb.com/",
+                    "duration": "Self-paced",
+                    "rating": "4.8",
+                    "level": "beginner"
+                }
+            ],
+            "PostgreSQL": [
+                {
+                    "title": "The Complete SQL Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-sql-bootcamp/",
+                    "duration": "9 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "PostgreSQL Tutorial Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=qw--VYLpxG4",
+                    "duration": "4 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Redis": [
+                {
+                    "title": "Redis: The Complete Developer's Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/redis-the-complete-developers-guide-p/",
+                    "duration": "22 hours",
+                    "rating": "4.8",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Redis Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=jgpVdJB2sKQ",
+                    "duration": "1 hour",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Elasticsearch": [
+                {
+                    "title": "Complete Guide to Elasticsearch",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/elasticsearch-complete-guide/",
+                    "duration": "15 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ]
+        },
+        "cloud_platforms": {
+            "AWS": [
+                {
+                    "title": "Ultimate AWS Certified Solutions Architect Associate",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/aws-certified-solutions-architect-associate-saa-c03/",
+                    "duration": "27 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "AWS Certified Cloud Practitioner",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/aws-certified-cloud-practitioner-new/",
+                    "duration": "15 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "AWS Cloud Practitioner Essentials",
+                    "platform": "AWS",
+                    "url": "https://aws.amazon.com/training/digital/aws-cloud-practitioner-essentials/",
+                    "duration": "6 hours",
+                    "rating": "4.8",
+                    "level": "beginner"
+                },
+                {
+                    "title": "AWS Developer Associate",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/aws-certified-developer-associate-dva-c01/",
+                    "duration": "33 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                }
+            ],
+            "Azure": [
+                {
+                    "title": "AZ-900 Azure Fundamentals",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/az900-azure/",
+                    "duration": "11 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Azure Administrator (AZ-104)",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/70533-azure/",
+                    "duration": "22 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Microsoft Azure Fundamentals",
+                    "platform": "Microsoft Learn",
+                    "url": "https://learn.microsoft.com/en-us/training/paths/az-900-describe-cloud-concepts/",
+                    "duration": "Self-paced",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Google Cloud": [
+                {
+                    "title": "Google Cloud Platform Fundamentals",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/gcp-fundamentals",
+                    "duration": "4 weeks",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "GCP Associate Cloud Engineer",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/google-cloud-certification-associate-cloud-engineer/",
+                    "duration": "20 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ]
+        },
+        "devops": {
+            "Docker": [
+                {
+                    "title": "Docker and Kubernetes: The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/docker-and-kubernetes-the-complete-guide/",
+                    "duration": "22 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Docker Crash Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=pg19Z8LL06w",
+                    "duration": "3 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Docker Mastery",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/docker-mastery/",
+                    "duration": "20 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Kubernetes": [
+                {
+                    "title": "Kubernetes for the Absolute Beginners",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/learn-kubernetes/",
+                    "duration": "6 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Certified Kubernetes Administrator (CKA)",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/certified-kubernetes-administrator-with-practice-tests/",
+                    "duration": "17 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Kubernetes Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=X48VuDVv0do",
+                    "duration": "4 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Terraform": [
+                {
+                    "title": "HashiCorp Certified: Terraform Associate",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/terraform-beginner-to-advanced/",
+                    "duration": "14 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Terraform Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=SLB_c_ayRMo",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Jenkins": [
+                {
+                    "title": "Jenkins, From Zero To Hero",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/jenkins-from-zero-to-hero/",
+                    "duration": "10 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Jenkins Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=FX322RVNGj4",
+                    "duration": "3 hours",
+                    "rating": "4.4",
+                    "level": "beginner"
+                }
+            ],
+            "GitHub Actions": [
+                {
+                    "title": "GitHub Actions - The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/github-actions-the-complete-guide/",
+                    "duration": "10 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "GitHub Actions Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=R8_veQiYBjI",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Ansible": [
+                {
+                    "title": "Ansible for the Absolute Beginner",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/learn-ansible/",
+                    "duration": "4 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Ansible Advanced",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/learn-ansible-advanced/",
+                    "duration": "8 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ],
+            "Linux": [
+                {
+                    "title": "Linux Mastery: Master the Linux Command Line",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/linux-mastery/",
+                    "duration": "11 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Linux for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=sWbUDq4S6Y8",
+                    "duration": "5 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Git": [
+                {
+                    "title": "Git and GitHub Bootcamp",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/git-and-github-bootcamp/",
+                    "duration": "17 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Git Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=8JJ101D3knE",
+                    "duration": "1 hour",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "data_science_ml": {
+            "Machine Learning": [
+                {
+                    "title": "Machine Learning A-Z",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/machinelearning/",
+                    "duration": "44 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Machine Learning by Stanford",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/machine-learning",
+                    "duration": "11 weeks",
+                    "rating": "4.9",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Machine Learning Crash Course",
+                    "platform": "Google",
+                    "url": "https://developers.google.com/machine-learning/crash-course",
+                    "duration": "15 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Deep Learning": [
+                {
+                    "title": "Deep Learning Specialization",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/deep-learning",
+                    "duration": "5 months",
+                    "rating": "4.9",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "PyTorch for Deep Learning",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/pytorch-for-deep-learning-with-python-bootcamp/",
+                    "duration": "17 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Deep Learning with TensorFlow",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/complete-tensorflow-2-and-keras-deep-learning-bootcamp/",
+                    "duration": "19 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ],
+            "TensorFlow": [
+                {
+                    "title": "TensorFlow Developer Certificate",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/professional-certificates/tensorflow-in-practice",
+                    "duration": "4 months",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "TensorFlow 2.0 Complete Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=tPYj3fFJGjk",
+                    "duration": "7 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "PyTorch": [
+                {
+                    "title": "PyTorch for Deep Learning",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/pytorch-for-deep-learning-with-python-bootcamp/",
+                    "duration": "17 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "PyTorch Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=c36lUUr864M",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Data Science": [
+                {
+                    "title": "Data Science Course 2024",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-data-science-course-complete-data-science-bootcamp/",
+                    "duration": "29 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "IBM Data Science Professional Certificate",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/professional-certificates/ibm-data-science",
+                    "duration": "6 months",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Data Science Full Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=ua-CiDNNj30",
+                    "duration": "12 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Pandas": [
+                {
+                    "title": "Data Analysis with Pandas and Python",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/data-analysis-with-pandas/",
+                    "duration": "19 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Pandas Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=vmEHCJofslg",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Natural Language Processing": [
+                {
+                    "title": "NLP - Natural Language Processing with Python",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/nlp-natural-language-processing-with-python/",
+                    "duration": "12 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "NLP Specialization",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/natural-language-processing",
+                    "duration": "4 months",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ],
+            "Computer Vision": [
+                {
+                    "title": "Deep Learning and Computer Vision A-Z",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/computer-vision-a-z/",
+                    "duration": "9 hours",
+                    "rating": "4.4",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "OpenCV Python Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=oXlwWbU8l2o",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Generative AI": [
+                {
+                    "title": "Generative AI with Large Language Models",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/generative-ai-with-llms",
+                    "duration": "3 weeks",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "ChatGPT Prompt Engineering for Developers",
+                    "platform": "DeepLearning.AI",
+                    "url": "https://www.deeplearning.ai/short-courses/chatgpt-prompt-engineering-for-developers/",
+                    "duration": "1 hour",
+                    "rating": "4.8",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "cybersecurity": {
+            "Cybersecurity": [
+                {
+                    "title": "The Complete Cyber Security Course",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-internet-security-privacy-course-volume-1/",
+                    "duration": "12 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Google Cybersecurity Professional Certificate",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/professional-certificates/google-cybersecurity",
+                    "duration": "6 months",
+                    "rating": "4.8",
+                    "level": "beginner"
+                }
+            ],
+            "Ethical Hacking": [
+                {
+                    "title": "Learn Ethical Hacking From Scratch",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/learn-ethical-hacking-from-scratch/",
+                    "duration": "16 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Ethical Hacking Course",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=3Kq1MIfTWCE",
+                    "duration": "15 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Penetration Testing": [
+                {
+                    "title": "Practical Ethical Hacking",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/practical-ethical-hacking/",
+                    "duration": "25 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "CompTIA Security+",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/securityplus/",
+                    "duration": "22 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ]
+        },
+        "testing_qa": {
+            "Selenium": [
+                {
+                    "title": "Selenium WebDriver with Java",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/selenium-real-time-examplesinterview-questions/",
+                    "duration": "35 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Selenium Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=j7VZsCCnptM",
+                    "duration": "9 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Cypress": [
+                {
+                    "title": "Cypress - Modern Automation Testing",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/cypress-io-master-class/",
+                    "duration": "14 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Cypress End-to-End Testing",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=7N63cMKosIE",
+                    "duration": "3 hours",
+                    "rating": "4.4",
+                    "level": "beginner"
+                }
+            ],
+            "Playwright": [
+                {
+                    "title": "Playwright with JavaScript & TypeScript",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/playwright-from-scratch/",
+                    "duration": "10 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ],
+            "API Testing": [
+                {
+                    "title": "Postman: The Complete Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/postman-the-complete-guide/",
+                    "duration": "14 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "REST API Testing with Python",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/rest-api-automation-testing-rest-assured/",
+                    "duration": "15 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ]
+        },
+        "blockchain": {
+            "Blockchain": [
+                {
+                    "title": "Blockchain A-Z",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/build-your-blockchain-az/",
+                    "duration": "14 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Blockchain Basics",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/blockchain-basics",
+                    "duration": "4 weeks",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Solidity": [
+                {
+                    "title": "Ethereum and Solidity: The Complete Developer's Guide",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/ethereum-and-solidity-the-complete-developers-guide/",
+                    "duration": "24 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Solidity Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=M576WGiDBdQ",
+                    "duration": "16 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Web3": [
+                {
+                    "title": "Web3 and Blockchain Development",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/web3-blockchain-cryptocurrency-blockchain-complete-course/",
+                    "duration": "20 hours",
+                    "rating": "4.4",
+                    "level": "intermediate"
+                }
+            ]
+        },
+        "design": {
+            "UI/UX Design": [
+                {
+                    "title": "Google UX Design Professional Certificate",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/professional-certificates/google-ux-design",
+                    "duration": "6 months",
+                    "rating": "4.8",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Complete Web & Mobile Designer",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/complete-web-designer-mobile-designer-zero-to-mastery/",
+                    "duration": "27 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                }
+            ],
+            "Figma": [
+                {
+                    "title": "Figma UI UX Design Essentials",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/figma-ux-ui-design-user-experience-tutorial-course/",
+                    "duration": "11 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Figma Tutorial for Beginners",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=FTFaQWZBqQ8",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Adobe XD": [
+                {
+                    "title": "Adobe XD Masterclass",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/ui-ux-web-design-using-adobe-xd/",
+                    "duration": "11 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Photoshop": [
+                {
+                    "title": "Adobe Photoshop CC Essentials",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/adobe-photoshop-cc-essentials-training-course/",
+                    "duration": "13 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "project_management": {
+            "Scrum": [
+                {
+                    "title": "Agile Crash Course: Agile Project Management",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/agile-crash-course/",
+                    "duration": "2 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Professional Scrum Master I",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/professional-scrum-master-i/",
+                    "duration": "6 hours",
+                    "rating": "4.6",
+                    "level": "intermediate"
+                }
+            ],
+            "Agile": [
+                {
+                    "title": "Agile with Atlassian Jira",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/agile-atlassian-jira",
+                    "duration": "4 weeks",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "PMP": [
+                {
+                    "title": "PMP Exam Prep Seminar",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/pmp-pmbok6-35-pdus/",
+                    "duration": "35 hours",
+                    "rating": "4.6",
+                    "level": "advanced"
+                }
+            ],
+            "Jira": [
+                {
+                    "title": "Learn JIRA with Real-World Examples",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/the-complete-guide-to-jira-with-real-world-examples/",
+                    "duration": "6 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "soft_skills": {
+            "Communication": [
+                {
+                    "title": "Communication Skills for Beginners",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/communication-skills-for-beginners/",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Effective Communication: Writing, Design, and Presentation",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/effective-business-communication",
+                    "duration": "4 months",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Leadership": [
+                {
+                    "title": "Leadership: Practical Leadership Skills",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/leadership-practical-leadership-skills/",
+                    "duration": "5 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Inspiring Leadership through Emotional Intelligence",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/emotional-intelligence-leadership",
+                    "duration": "8 weeks",
+                    "rating": "4.8",
+                    "level": "intermediate"
+                }
+            ],
+            "Time Management": [
+                {
+                    "title": "Time Management Mastery",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/time-management-mastery-do-more-stress-less/",
+                    "duration": "3 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Problem Solving": [
+                {
+                    "title": "Creative Problem Solving",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/learn/creative-problem-solving",
+                    "duration": "4 weeks",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "analytics": {
+            "Tableau": [
+                {
+                    "title": "Tableau 2024 A-Z: Hands-On Tableau Training",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/tableau10/",
+                    "duration": "8 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Tableau Desktop Specialist Certification",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/tableau-desktop-certified-associate/",
+                    "duration": "15 hours",
+                    "rating": "4.5",
+                    "level": "intermediate"
+                }
+            ],
+            "Power BI": [
+                {
+                    "title": "Microsoft Power BI Desktop for Business Intelligence",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/microsoft-power-bi-up-running-with-power-bi-desktop/",
+                    "duration": "12 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Power BI Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=AGrl-H87pRU",
+                    "duration": "4 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Google Analytics": [
+                {
+                    "title": "Google Analytics Certification",
+                    "platform": "Google",
+                    "url": "https://skillshop.exceedlms.com/student/catalog/list?category_ids=6431-google-analytics-4",
+                    "duration": "Self-paced",
+                    "rating": "4.6",
+                    "level": "beginner"
+                }
+            ],
+            "Excel": [
+                {
+                    "title": "Microsoft Excel - Excel from Beginner to Advanced",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/microsoft-excel-2013-from-beginner-to-advanced-and-beyond/",
+                    "duration": "18 hours",
+                    "rating": "4.6",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Excel Skills for Business",
+                    "platform": "Coursera",
+                    "url": "https://www.coursera.org/specializations/excel",
+                    "duration": "6 months",
+                    "rating": "4.8",
+                    "level": "beginner"
+                }
+            ]
+        },
+        "game_development": {
+            "Unity": [
+                {
+                    "title": "Complete C# Unity Game Developer 3D",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/unitycourse2/",
+                    "duration": "30 hours",
+                    "rating": "4.7",
+                    "level": "beginner"
+                },
+                {
+                    "title": "Unity Game Development",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=gB1F9G0JXOo",
+                    "duration": "7 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ],
+            "Unreal Engine": [
+                {
+                    "title": "Unreal Engine 5 C++ Developer",
+                    "platform": "Udemy",
+                    "url": "https://www.udemy.com/course/unrealcourse/",
+                    "duration": "30 hours",
+                    "rating": "4.7",
+                    "level": "intermediate"
+                },
+                {
+                    "title": "Unreal Engine 5 Beginner Tutorial",
+                    "platform": "YouTube",
+                    "url": "https://www.youtube.com/watch?v=gQmiqmxJMtA",
+                    "duration": "5 hours",
+                    "rating": "4.5",
+                    "level": "beginner"
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Project specific
+backend/data/cache/
+backend/data/*.json
+!backend/data/courses.json
+!backend/data/keywords.json
+
+# Web
+node_modules/
+dist/
+.DS_Store
