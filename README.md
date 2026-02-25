@@ -1,7 +1,8 @@
-<<<<<<< HEAD
-# 🎙️ AI Interview Agent — LiveKit Voice Agent
+# 🎙️ PRISM — AI Interview Agent
 
-A real-time AI-powered voice interview system built with **LiveKit**, **Deepgram STT**, **Groq LLM**, and **PostgreSQL**. The agent conducts a structured 2-minute voice interview, generates tailored questions from the candidate's job title and resume, records answers, scores them, and presents a detailed evaluation card in the browser.
+> **PRISM** is an AI-powered institutional platform that assesses student placement readiness through resume analysis and voice-based interviews. It generates a standardised PRISM Score, provides personalised skill-gap recommendations, and offers multi-level analytics dashboards for students, HODs, and administrators to enable data-driven placement preparation.
+
+This module is the **LiveKit Voice Agent** — a real-time voice interview system built with **LiveKit**, **Deepgram STT**, **Groq LLM**, and **PostgreSQL**. The agent conducts a structured **10-minute** voice interview, generates tailored questions from the candidate's job title and resume, records answers, scores them, and presents a detailed evaluation card in the browser.
 
 ---
 
@@ -155,7 +156,7 @@ CREATE DATABASE interview_db;
 
 ## 5 — Create Your `.env` File
 
-Create a file named `.env` in the project root (copy and fill in your own values):
+Create a file named `.env` in the project root (copy `.env.example` and fill in your values):
 
 ```env
 # ── LiveKit Cloud ──────────────────────────────────────────────────────────────
@@ -173,7 +174,7 @@ GROQ_API_KEY=gsk_your_groq_api_key_here
 POSTGRES_DSN=postgresql://postgres:your_password@localhost:5432/interview_db
 ```
 
-> ⚠️ **IMPORTANT:** Never commit your `.env` file to git! Make sure `.env` is in your `.gitignore`.
+> ⚠️ **IMPORTANT:** Never commit your `.env` file to git! It is already in `.gitignore`.
 
 ---
 
@@ -210,7 +211,7 @@ uv run db_based.py dev
 
 This registers the interview agent with LiveKit Cloud. You'll see:
 ```
-Starting worker... 
+Starting worker...
 [DB] Pool ready → postgresql://...
 Registered agent 'simple-interviewer' with LiveKit Cloud
 ```
@@ -253,7 +254,7 @@ http://localhost:7880/
 
 3. **Answer the questions** — speak naturally after each question
 
-4. **Interview ends automatically** after 2 minutes
+4. **Interview ends automatically** after **10 minutes**
    - The agent says goodbye
    - Evaluation is generated and displayed as a card in the browser
 
@@ -262,7 +263,7 @@ http://localhost:7880/
 ```
 Agent connects → Generates 5 questions (Groq) → Asks Q1
 → You answer → Saved to DB → Agent asks Q2
-→ ... (5 questions or 2-minute timer)
+→ ... (5 questions or 10-minute timer)
 → Timer expires → Goodbye TTS → Score all answers (Groq)
 → Generate full evaluation JSON (Groq) → Show evaluation card
 ```
@@ -277,7 +278,8 @@ livekit-voice-agent/
 ├── token_server.py      ← FastAPI server: issues tokens, dispatches agent
 ├── interview.html       ← Browser UI: setup form, live session, eval card
 ├── pyproject.toml       ← Python dependencies
-├── .env                 ← API keys & DB connection (DO NOT COMMIT)
+├── .env.example         ← Template for environment variables (safe to commit)
+├── .env                 ← Your actual API keys — DO NOT COMMIT
 ├── audio/               ← Recorded answer WAV files (auto-created)
 │   └── <interview_id>/
 │       ├── q1_20260225_080000.wav
@@ -329,7 +331,7 @@ livekit-voice-agent/
 - Try connecting manually: `psql postgresql://postgres:yourpassword@localhost:5432/interview_db`
 
 ### `[EVAL] Skipping full evaluation (no GROQ_API_KEY or no answers)`
-- Confirms `GROQ_API_KEY` is set in `.env`
+- Confirm `GROQ_API_KEY` is set in `.env`
 - Make sure you answered at least one question (spoke for more than 4 words)
 
 ### Microphone echo/howling
@@ -365,15 +367,11 @@ livekit-voice-agent/
 ## Contributing / Development Notes
 
 - **Agent logic:** `db_based.py` — the `SimpleInterviewAgent` class handles all flow
-- **Interview duration:** Change `INTERVIEW_DURATION_S = 120` (seconds) in `db_based.py`
+- **Interview duration:** Change `INTERVIEW_DURATION_S = 600` (seconds) in `db_based.py` **and** `INTERVIEW_DURATION_S = 600` in `interview.html`
 - **Number of questions:** `generate_questions()` generates 5 by default — change the prompt
 - **Agent name:** Must match in both `db_based.py` (`agent_name="simple-interviewer"`) and `token_server.py` (`AGENT_NAME = "simple-interviewer"`)
 - **Scoring model:** Uses `llama-3.3-70b-versatile` by default — can be changed to any Groq-supported model
 
 ---
 
-*Built with ❤️ using LiveKit Agents 1.x, Deepgram, Groq, and PostgreSQL.*
-=======
-# PRISM
-An AI-powered institutional platform that assesses student placement readiness through resume analysis and voice-based interviews. It generates a standardized PRISM Score, provides personalized skill gap recommendations, and offers multi-level analytics dashboards for students, HODs, and administrators to enable data-driven placement preparation
->>>>>>> 83f80f6b9a0d5929d764d09421ffb4062ba9e2fe
+*Built with ❤️ as part of the **PRISM** placement readiness platform — powered by LiveKit Agents 1.x, Deepgram, Groq, and PostgreSQL.*

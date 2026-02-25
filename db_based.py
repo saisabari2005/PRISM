@@ -54,7 +54,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 120      # hard 2-minute wall-clock limit
+INTERVIEW_DURATION_S = 600      # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
@@ -615,7 +615,7 @@ INTERVIEW DETAILS:
 - Candidate: {state.candidate_name}
 - Interview ID: {state.interview_id}
 - Total questions: {num_q} | Answered: {num_a}
-- Duration: 2 minutes | Timestamp: {now}
+- Duration: 10 minutes | Timestamp: {now}
 
 FULL TRANSCRIPT:
 {qa_block}
@@ -721,7 +721,7 @@ class SimpleInterviewAgent(Agent):
         await self.session.generate_reply(
             instructions=(
                 f"Warmly greet {state.candidate_name} in one sentence. "
-                f"Tell them this is a 2-minute interview with {len(state.questions)} questions. "
+                f"Tell them this is a 10-minute interview with {len(state.questions)} questions. "
                 f"Then ask this question exactly as written: '{q}'"
             )
         )
@@ -879,8 +879,8 @@ class SimpleInterviewAgent(Agent):
         if state.ended:
             return
 
-        logger.info("[TIMER] 2 minutes up — ending interview.")
-        await db_log_phase(state, "timer_fired", "2-minute limit reached")
+        logger.info("[TIMER] 10 minutes up — ending interview.")
+        await db_log_phase(state, "timer_fired", "10-minute limit reached")
 
         async with self._lock:
             if state.ended:
@@ -916,7 +916,7 @@ class SimpleInterviewAgent(Agent):
         # Say goodbye
         await self.session.generate_reply(
             instructions=(
-                "The 2-minute interview is now complete. "
+                "The 10-minute interview is now complete. "
                 "Thank the candidate warmly in 1-2 sentences. "
                 "Tell them their responses will be evaluated and they will hear back soon. "
                 "Do NOT mention any scores."
