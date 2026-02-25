@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🎙️ AI Interview Agent — LiveKit Voice Agent
 
 A real-time AI-powered voice interview system built with **LiveKit**, **Deepgram STT**, **Groq LLM**, and **PostgreSQL**. The agent conducts a structured 2-minute voice interview, generates tailored questions from the candidate's job title and resume, records answers, scores them, and presents a detailed evaluation card in the browser.
@@ -372,3 +373,7 @@ livekit-voice-agent/
 ---
 
 *Built with ❤️ using LiveKit Agents 1.x, Deepgram, Groq, and PostgreSQL.*
+=======
+# PRISM
+An AI-powered institutional platform that assesses student placement readiness through resume analysis and voice-based interviews. It generates a standardized PRISM Score, provides personalized skill gap recommendations, and offers multi-level analytics dashboards for students, HODs, and administrators to enable data-driven placement preparation
+>>>>>>> 83f80f6b9a0d5929d764d09421ffb4062ba9e2fe
