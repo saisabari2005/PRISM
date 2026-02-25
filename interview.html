@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Interview — LiveKit WebRTC</title>
+    <meta name="description" content="Real-time AI-powered voice interview system powered by LiveKit WebRTC." />
+
+    <!-- LiveKit JS SDK (Browser UMD build) -->
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+
+    <style>
+        /* ── Google Font ─────────────────────────────────────────────────────── */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        /* ── Design Tokens ───────────────────────────────────────────────────── */
+        :root {
+            --bg: #0d0f14;
+            --surface: #13161e;
+            --surface-2: #1a1e2a;
+            --border: rgba(255, 255, 255, 0.07);
+            --accent: #6c63ff;
+            --accent-glow: rgba(108, 99, 255, 0.35);
+            --accent-2: #00d9a3;
+            --danger: #ff5c6e;
+            --text: #e8eaf0;
+            --muted: #8b90a8;
+            --success: #00d9a3;
+            --radius: 16px;
+            --radius-sm: 8px;
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        /* ── Reset & Base ────────────────────────────────────────────────────── */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            height: 100%;
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        /* ── Layout ──────────────────────────────────────────────────────────── */
+        body {
+            display: grid;
+            place-items: center;
+            min-height: 100vh;
+            padding: 24px;
+        }
+
+        .app {
+            width: 100%;
+            max-width: 780px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* ── Header ──────────────────────────────────────────────────────────── */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            display: grid;
+            place-items: center;
+            font-size: 18px;
+        }
+
+        .badge {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 99px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .badge-idle {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--muted);
+        }
+
+        .badge-live {
+            background: rgba(0, 217, 163, 0.18);
+            color: var(--success);
+            border: 1px solid rgba(0, 217, 163, 0.35);
+        }
+
+        .badge-done {
+            background: rgba(108, 99, 255, 0.18);
+            color: var(--accent);
+            border: 1px solid rgba(108, 99, 255, 0.35);
+        }
+
+        .badge-error {
+            background: rgba(255, 92, 110, 0.18);
+            color: var(--danger);
+            border: 1px solid rgba(255, 92, 110, 0.35);
+        }
+
+        /* ── Cards ───────────────────────────────────────────────────────────── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            box-shadow: var(--shadow);
+        }
+
+        .card-title {
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--muted);
+            margin-bottom: 18px;
+        }
+
+        /* ── Setup Form ──────────────────────────────────────────────────────── */
+        #setup-card {
+            animation: fadeUp 0.4s ease;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .form-full {
+            grid-column: 1 / -1;
+        }
+
+        label {
+            display: block;
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        label span.req {
+            color: var(--accent);
+            margin-left: 3px;
+        }
+
+        input,
+        textarea,
+        select {
+            width: 100%;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.9rem;
+            padding: 10px 14px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 90px;
+        }
+
+        /* ── Buttons ─────────────────────────────────────────────────────────── */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 600;
+            padding: 12px 24px;
+            border-radius: var(--radius-sm);
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            color: #fff;
+            box-shadow: 0 4px 18px rgba(108, 99, 255, 0.35);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 24px rgba(108, 99, 255, 0.5);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-danger {
+            background: rgba(255, 92, 110, 0.15);
+            color: var(--danger);
+            border: 1px solid rgba(255, 92, 110, 0.3);
+        }
+
+        .btn-danger:hover {
+            background: rgba(255, 92, 110, 0.25);
+        }
+
+        .btn-full {
+            width: 100%;
+            margin-top: 4px;
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        /* ── Live Session Card ───────────────────────────────────────────────── */
+        #session-card {
+            display: none;
+            animation: fadeUp 0.4s ease;
+        }
+
+        /* progress strip */
+        .progress-container {
+            margin-bottom: 20px;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+
+        .progress-bar {
+            height: 4px;
+            background: var(--surface-2);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--accent), var(--accent-2));
+            border-radius: 99px;
+            transition: width 0.6s cubic-bezier(.4, 0, .2, 1);
+        }
+
+        /* visualizer */
+        .viz-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .avatar {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            display: grid;
+            place-items: center;
+            font-size: 1.3rem;
+            box-shadow: 0 0 0 0 var(--accent-glow);
+            transition: box-shadow 0.15s;
+        }
+
+        .avatar.speaking {
+            animation: pulse-avatar 1.2s ease infinite;
+        }
+
+        @keyframes pulse-avatar {
+            0% {
+                box-shadow: 0 0 0 0 rgba(108, 99, 255, 0.55);
+            }
+
+            70% {
+                box-shadow: 0 0 0 14px rgba(108, 99, 255, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(108, 99, 255, 0);
+            }
+        }
+
+        .viz-info {
+            flex: 1;
+        }
+
+        .viz-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .viz-status {
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .bars {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            height: 28px;
+        }
+
+        .bar {
+            width: 4px;
+            background: var(--accent);
+            border-radius: 4px;
+            animation: bar-wave 1.0s ease-in-out infinite;
+        }
+
+        .bar:nth-child(1) {
+            animation-delay: 0.00s;
+        }
+
+        .bar:nth-child(2) {
+            animation-delay: 0.10s;
+        }
+
+        .bar:nth-child(3) {
+            animation-delay: 0.20s;
+        }
+
+        .bar:nth-child(4) {
+            animation-delay: 0.15s;
+        }
+
+        .bar:nth-child(5) {
+            animation-delay: 0.05s;
+        }
+
+        .bar:nth-child(6) {
+            animation-delay: 0.25s;
+        }
+
+        .bar:nth-child(7) {
+            animation-delay: 0.08s;
+        }
+
+        @keyframes bar-wave {
+
+            0%,
+            100% {
+                height: 4px;
+                opacity: 0.4;
+            }
+
+            50% {
+                height: 22px;
+                opacity: 1.0;
+            }
+        }
+
+        .bars.idle .bar {
+            height: 4px;
+            opacity: 0.25;
+            animation: none;
+        }
+
+        /* transcript */
+        .transcript-box {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 16px;
+            min-height: 110px;
+            font-size: 0.92rem;
+            line-height: 1.65;
+            color: var(--text);
+            max-height: 220px;
+            overflow-y: auto;
+        }
+
+        .transcript-box .placeholder {
+            color: var(--muted);
+            font-style: italic;
+        }
+
+        .t-agent {
+            color: var(--accent);
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+
+        .t-user {
+            color: var(--text);
+        }
+
+        .t-segment {
+            margin-bottom: 10px;
+        }
+
+        /* question & timer row */
+        .meta-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .q-chip {
+            flex: 1;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 16px;
+        }
+
+        .q-chip .label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+
+        .q-chip .value {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .timer-chip {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-width: 90px;
+        }
+
+        .timer-chip .label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--muted);
+            margin-bottom: 2px;
+        }
+
+        .timer-chip .value {
+            font-size: 1.35rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .timer-chip.warning .value {
+            color: var(--danger);
+        }
+
+        /* mic button */
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .mic-btn {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 14px;
+            border-radius: var(--radius-sm);
+            font-size: 0.95rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .mic-btn.on {
+            background: rgba(0, 217, 163, 0.12);
+            color: var(--success);
+            border: 1px solid rgba(0, 217, 163, 0.3);
+        }
+
+        .mic-btn.off {
+            background: rgba(255, 92, 110, 0.12);
+            color: var(--danger);
+            border: 1px solid rgba(255, 92, 110, 0.3);
+        }
+
+        .mic-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .mic-btn.on .mic-dot {
+            background: var(--success);
+            animation: blink 1.4s infinite;
+        }
+
+        .mic-btn.off .mic-dot {
+            background: var(--danger);
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: 0.2
+            }
+        }
+
+        /* answers log */
+        #answers-card {
+            display: none;
+            animation: fadeUp 0.5s ease;
+        }
+
+        .answer-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .answer-item {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px 16px;
+        }
+
+        .answer-item .a-q {
+            font-size: 0.78rem;
+            color: var(--accent);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 4px;
+        }
+
+        .answer-item .a-text {
+            font-size: 0.88rem;
+            line-height: 1.6;
+            color: var(--text);
+        }
+
+        /* toast */
+        .toast-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 9999;
+        }
+
+        .toast {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 18px;
+            font-size: 0.85rem;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slideIn 0.3s ease;
+            max-width: 320px;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(120%)
+            }
+
+            to {
+                transform: translateX(0)
+            }
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                transform: translateX(120%)
+            }
+        }
+
+        /* mic indicator row */
+        .user-viz-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 14px 16px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            margin-bottom: 14px;
+        }
+
+        .user-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            background: linear-gradient(135deg, var(--accent-2), #0891b2);
+            display: grid;
+            place-items: center;
+            font-size: 1rem;
+        }
+
+        .user-bars {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            height: 22px;
+            flex: 1;
+        }
+
+        .user-bar {
+            width: 3px;
+            background: var(--accent-2);
+            border-radius: 4px;
+            height: 4px;
+            transition: height 0.05s;
+        }
+
+        /* animations */
+        @keyframes fadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px)
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0)
+            }
+        }
+
+        /* scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 99px;
+        }
+
+        /* ── Evaluation Page ─────────────────────────────────────────────────── */
+        .eval-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 28px;
+            margin-bottom: 28px;
+            flex-wrap: wrap;
+        }
+
+        .eval-score-wrap {
+            position: relative;
+            width: 130px;
+            height: 130px;
+            flex-shrink: 0;
+        }
+
+        .eval-ring {
+            width: 130px;
+            height: 130px;
+        }
+
+        .eval-ring-bg {
+            fill: none;
+            stroke: var(--surface-2);
+            stroke-width: 10;
+        }
+
+        .eval-ring-fill {
+            fill: none;
+            stroke: var(--accent);
+            stroke-width: 10;
+            stroke-linecap: round;
+            transform: rotate(-90deg);
+            transform-origin: 60px 60px;
+            transition: stroke-dashoffset 1.2s cubic-bezier(.4, 0, .2, 1), stroke 0.5s;
+        }
+
+        .eval-score-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .eval-score-num {
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .eval-score-label {
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+
+        .eval-header-info {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .eval-verdict {
+            font-size: 1.7rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            margin-bottom: 10px;
+        }
+
+        .eval-meta-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .eval-chip {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            padding: 4px 12px;
+            font-size: 0.78rem;
+            color: var(--muted);
+        }
+
+        .eval-stat-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .eval-level-chip {
+            padding: 4px 12px;
+            border-radius: 99px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            border: 1px solid;
+        }
+
+        .eval-section {
+            margin-top: 24px;
+        }
+
+        .eval-section-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 14px;
+        }
+
+        .eval-sub-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+
+        .eval-two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        @media (max-width: 580px) {
+            .eval-two-col {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .eval-skill-row {
+            margin-bottom: 14px;
+        }
+
+        .eval-skill-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.88rem;
+            margin-bottom: 6px;
+        }
+
+        .eval-skill-bar-bg {
+            height: 8px;
+            background: var(--surface-2);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .eval-skill-bar-fill {
+            height: 100%;
+            border-radius: 99px;
+            transition: width 1s cubic-bezier(.4, 0, .2, 1);
+        }
+
+        .eval-skill-notes {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-top: 4px;
+            line-height: 1.5;
+        }
+
+        .eval-list {
+            padding-left: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .eval-list li {
+            font-size: 0.88rem;
+            line-height: 1.55;
+        }
+
+        .eval-list-good li::marker {
+            color: var(--success);
+        }
+
+        .eval-list-bad li::marker {
+            color: var(--danger);
+        }
+
+        .eval-plan-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+        }
+
+        .eval-plan-col {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+        }
+
+        .eval-confidence {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 16px;
+        }
+
+        .eval-conf-level {
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin-bottom: 4px;
+        }
+
+        .eval-final-box {
+            margin-top: 24px;
+            padding: 20px 24px;
+            background: linear-gradient(135deg, rgba(108, 99, 255, 0.12), rgba(0, 217, 163, 0.08));
+            border: 1px solid rgba(108, 99, 255, 0.25);
+            border-radius: var(--radius);
+        }
+
+        .eval-final-summary {
+            font-size: 1rem;
+            line-height: 1.7;
+            margin-bottom: 10px;
+        }
+
+        .eval-final-next {
+            font-size: 0.88rem;
+            color: var(--accent);
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ── Toast Container ───────────────────────────────────────────────────── -->
+    <div class="toast-container" id="toasts"></div>
+
+    <div class="app">
+
+        <!-- ── Header ─────────────────────────────────────────────────────────── -->
+        <div class="header">
+            <div class="logo">
+                <div class="logo-icon">🎙</div>
+                <span>AI Interviewer</span>
+            </div>
+            <span class="badge badge-idle" id="status-badge">Not connected</span>
+        </div>
+
+        <!-- ── Setup Card ─────────────────────────────────────────────────────── -->
+        <div class="card" id="setup-card">
+            <p class="card-title">Interview Setup</p>
+            <form id="setup-form">
+                <div class="form-grid">
+                    <div>
+                        <label for="candidate-name">Your Name<span class="req">*</span></label>
+                        <input id="candidate-name" type="text" placeholder="e.g. Jane Doe" value="" required />
+                    </div>
+                    <div>
+                        <label for="job-title">Job Title<span class="req">*</span></label>
+                        <input id="job-title" type="text" placeholder="e.g. Senior Python Developer" required />
+                    </div>
+                    <div>
+                        <label for="interviewer-name">Interviewer Name</label>
+                        <input id="interviewer-name" type="text" placeholder="e.g. Lakshmi" value="Lakshmi" />
+                    </div>
+                    <div>
+                        <label for="token-server">Token Server URL</label>
+                        <input id="token-server" type="url" value="http://localhost:7880/token" />
+                    </div>
+                    <div class="form-full">
+                        <label for="resume-text">Resume / Background (optional)</label>
+                        <textarea id="resume-text"
+                            placeholder="Paste your resume summary or key skills here — the AI will tailor questions to your background…"></textarea>
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-full" type="submit" id="start-btn">
+                    <span>🚀</span> Start Interview
+                </button>
+            </form>
+        </div>
+
+        <!-- ── Live Session Card ───────────────────────────────────────────────── -->
+        <div class="card" id="session-card">
+
+            <!-- progress bar -->
+            <div class="progress-container">
+                <div class="progress-label">
+                    <span id="progress-text">Connecting…</span>
+                    <span id="progress-pct">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+            </div>
+
+            <!-- agent visualizer -->
+            <div class="viz-row">
+                <div class="avatar" id="agent-avatar">🤖</div>
+                <div class="viz-info">
+                    <div class="viz-name" id="agent-name">AI Interviewer</div>
+                    <div class="viz-status" id="agent-status">Waiting to connect…</div>
+                </div>
+                <div class="bars idle" id="agent-bars">
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                    <div class="bar"></div>
+                </div>
+            </div>
+
+            <!-- meta row: question + timer -->
+            <div class="meta-row">
+                <div class="q-chip">
+                    <div class="label">Current Question</div>
+                    <div class="value" id="q-display">Connecting to agent…</div>
+                </div>
+                <div class="timer-chip" id="timer-chip">
+                    <div class="label">Time Left</div>
+                    <div class="value" id="timer-display">2:00</div>
+                </div>
+            </div>
+
+            <!-- user mic visualizer -->
+            <div class="user-viz-row">
+                <div class="user-avatar">🎤</div>
+                <div style="flex:1">
+                    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px">You</div>
+                    <div class="user-bars" id="user-bars">
+                        <div class="user-bar" id="ub0"></div>
+                        <div class="user-bar" id="ub1"></div>
+                        <div class="user-bar" id="ub2"></div>
+                        <div class="user-bar" id="ub3"></div>
+                        <div class="user-bar" id="ub4"></div>
+                        <div class="user-bar" id="ub5"></div>
+                        <div class="user-bar" id="ub6"></div>
+                        <div class="user-bar" id="ub7"></div>
+                        <div class="user-bar" id="ub8"></div>
+                        <div class="user-bar" id="ub9"></div>
+                        <div class="user-bar" id="ub10"></div>
+                        <div class="user-bar" id="ub11"></div>
+                        <div class="user-bar" id="ub12"></div>
+                        <div class="user-bar" id="ub13"></div>
+                        <div class="user-bar" id="ub14"></div>
+                    </div>
+                </div>
+                <button class="mic-btn on" id="mic-btn">
+                    <div class="mic-dot"></div>
+                    <span id="mic-label">Live</span>
+                </button>
+            </div>
+
+            <!-- transcript -->
+            <p class="card-title">Live Transcript</p>
+            <div class="transcript-box" id="transcript">
+                <span class="placeholder">Agent will begin speaking shortly…</span>
+            </div>
+
+            <!-- controls -->
+            <div class="controls" style="margin-top:16px">
+                <button class="btn btn-danger" id="leave-btn" style="padding:12px 20px">⏹ End Interview</button>
+            </div>
+        </div>
+
+        <!-- ── Answers Log Card ────────────────────────────────────────────────── -->
+        <div class="card" id="answers-card" style="display:none">
+            <p class="card-title">Interview Transcript (<span id="answer-count">0</span> answers)</p>
+            <div class="answer-list" id="answer-list">
+                <p style="color:var(--muted);font-size:0.88rem">No answers captured yet.</p>
+            </div>
+        </div>
+
+        <!-- ── Evaluation Card (shown after interview ends + eval received) ── -->
+        <div class="card" id="evaluation-card" style="display:none">
+            <div class="eval-header">
+                <div class="eval-score-wrap">
+                    <svg class="eval-ring" viewBox="0 0 120 120">
+                        <circle class="eval-ring-bg" cx="60" cy="60" r="50" />
+                        <circle class="eval-ring-fill" id="eval-ring-fill" cx="60" cy="60" r="50" stroke-dasharray="314"
+                            stroke-dashoffset="314" />
+                    </svg>
+                    <div class="eval-score-center">
+                        <div class="eval-score-num" id="eval-score-num">—</div>
+                        <div class="eval-score-label">/ 10</div>
+                    </div>
+                </div>
+                <div class="eval-header-info">
+                    <div class="eval-verdict" id="eval-verdict">Evaluating…</div>
+                    <div class="eval-meta-chips" id="eval-meta-chips"></div>
+                    <div class="eval-stat-row" id="eval-stat-row"></div>
+                </div>
+            </div>
+
+            <div class="eval-section">
+                <div class="eval-section-title">🎯 Skill Assessment</div>
+                <div id="eval-skills"></div>
+            </div>
+
+            <div class="eval-two-col">
+                <div class="eval-section">
+                    <div class="eval-section-title">✅ Strengths</div>
+                    <ul class="eval-list eval-list-good" id="eval-strengths"></ul>
+                </div>
+                <div class="eval-section">
+                    <div class="eval-section-title">⚠️ Weaknesses</div>
+                    <ul class="eval-list eval-list-bad" id="eval-weaknesses"></ul>
+                </div>
+            </div>
+
+            <div class="eval-section">
+                <div class="eval-section-title">📈 Improvement Plan</div>
+                <div class="eval-plan-grid" id="eval-plan"></div>
+            </div>
+
+            <div class="eval-section">
+                <div class="eval-section-title">📚 Learning Recommendations</div>
+                <div class="eval-two-col">
+                    <div>
+                        <div class="eval-sub-title">Focus Topics</div>
+                        <ul class="eval-list" id="eval-topics"></ul>
+                    </div>
+                    <div>
+                        <div class="eval-sub-title">Practice Methods</div>
+                        <ul class="eval-list" id="eval-methods"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="eval-section">
+                <div class="eval-section-title">💬 Confidence Feedback</div>
+                <div class="eval-confidence" id="eval-confidence"></div>
+            </div>
+
+            <div class="eval-final-box" id="eval-final"></div>
+
+            <div style="text-align:center;margin-top:20px">
+                <button class="btn btn-primary" onclick="restartInterview()">🔄 Start New Interview</button>
+            </div>
+        </div>
+
+    </div><!-- .app -->
+
+    <!-- hidden audio element for agent voice -->
+    <audio id="agent-audio" autoplay playsinline style="display:none"></audio>
+
+    <script>
+        // ════════════════════════════════════════════════════════════════════════════
+        // CONSTANTS
+        // ════════════════════════════════════════════════════════════════════════════
+        const INTERVIEW_DURATION_S = 120;  // must match Python value
+        const ROOM_NAME = "interview-room";
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // STATE
+        // ════════════════════════════════════════════════════════════════════════════
+        let room = null;
+        let micTrack = null;
+        let audioCtx = null;
+        let analyser = null;
+        let micSource = null;
+        let animFrame = null;
+        let timerInt = null;
+        let startedAt = null;
+        let connected = false;
+        let micMuted = false;
+        let interviewCompleted = false;
+        let transcriptEl = document.getElementById("transcript");
+        let firstMsg = true;
+        let answerCount = 0;
+        let lastAgentText = "";
+
+        // ── Answer buffering: accumulate user segments between agent turns ──────
+        let userAnswerBuffer = [];  // raw user STT fragments accumulating
+        let currentQuestion = "";  // the question the user is currently answering
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // UTILS
+        // ════════════════════════════════════════════════════════════════════════════
+
+        function $id(id) { return document.getElementById(id); }
+
+        function toast(msg, type = "info") {
+            const icons = { info: "ℹ️", success: "✅", error: "❌", warning: "⚠️" };
+            const el = document.createElement("div");
+            el.className = "toast";
+            el.innerHTML = `<span>${icons[type] || icons.info}</span><span>${msg}</span>`;
+            $id("toasts").appendChild(el);
+            setTimeout(() => {
+                el.style.animation = "fadeOut 0.4s ease forwards";
+                setTimeout(() => el.remove(), 400);
+            }, 4500);
+        }
+
+        function setBadge(text, cls) {
+            const b = $id("status-badge");
+            b.textContent = text;
+            b.className = `badge ${cls}`;
+        }
+
+        function setProgress(pct, label) {
+            $id("progress-fill").style.width = pct + "%";
+            $id("progress-pct").textContent = Math.round(pct) + "%";
+            if (label) $id("progress-text").textContent = label;
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // TRANSCRIPT
+        // ════════════════════════════════════════════════════════════════════════════
+
+        function appendTranscript(speaker, text) {
+            if (firstMsg) { transcriptEl.innerHTML = ""; firstMsg = false; }
+
+            const seg = document.createElement("div");
+            seg.className = "t-segment";
+
+            const who = speaker === "agent" ? "🤖 Interviewer" : "🎤 You";
+            const cls = speaker === "agent" ? "t-agent" : "t-user";
+            seg.innerHTML = `<div class="${cls}">${who}</div><div>${escHtml(text)}</div>`;
+            transcriptEl.appendChild(seg);
+            transcriptEl.scrollTop = transcriptEl.scrollHeight;
+        }
+
+        function escHtml(t) {
+            return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // ANSWERS LOG
+        // ════════════════════════════════════════════════════════════════════════════
+
+        function logAnswer(questionText, answerText) {
+            answerCount++;
+            $id("answer-count").textContent = answerCount;
+            $id("answers-card").style.display = "block";
+
+            const list = $id("answer-list");
+            if (answerCount === 1) list.innerHTML = "";
+
+            const item = document.createElement("div");
+            item.className = "answer-item";
+            item.innerHTML = `
+    <div class="a-q">Answer ${answerCount}</div>
+    <div class="a-text" style="color:var(--muted);font-size:0.78rem;margin-bottom:4px">${escHtml(questionText)}</div>
+    <div class="a-text">${escHtml(answerText)}</div>`;
+            list.appendChild(item);
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // TIMER
+        // ════════════════════════════════════════════════════════════════════════════
+
+        function startTimer() {
+            startedAt = Date.now();
+            timerInt = setInterval(() => {
+                const elapsed = (Date.now() - startedAt) / 1000;
+                const left = Math.max(0, INTERVIEW_DURATION_S - elapsed);
+                const m = Math.floor(left / 60);
+                const s = Math.floor(left % 60);
+                $id("timer-display").textContent = `${m}:${String(s).padStart(2, "0")}`;
+                $id("timer-chip").classList.toggle("warning", left <= 30);
+                setProgress((elapsed / INTERVIEW_DURATION_S) * 100, `Interview in progress`);
+                if (left <= 0) { clearInterval(timerInt); setProgress(100, "Time's up!"); }
+            }, 500);
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // MICROPHONE VISUALIZER  (Web Audio API)
+        // ════════════════════════════════════════════════════════════════════════════
+
+        async function setupMicVisualizer(stream) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 64;
+            micSource = audioCtx.createMediaStreamSource(stream);
+            micSource.connect(analyser);
+
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            const bars = Array.from({ length: 15 }, (_, i) => $id("ub" + i));
+
+            function draw() {
+                animFrame = requestAnimationFrame(draw);
+                analyser.getByteFrequencyData(data);
+                bars.forEach((b, i) => {
+                    const v = (data[Math.floor(i * data.length / 15)] || 0) / 255;
+                    b.style.height = Math.max(3, v * 20) + "px";
+                    b.style.opacity = micMuted ? "0.2" : (0.4 + v * 0.6);
+                });
+            }
+            draw();
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // CONNECT  to LiveKit room
+        // ════════════════════════════════════════════════════════════════════════════
+
+        async function connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName) {
+            setBadge("Connecting…", "badge-idle");
+            setProgress(10, "Requesting access token…");
+
+            // ── 1. Get token from our Python token server ─────────────────────────
+            const identity = "candidate-" + Math.random().toString(36).slice(2, 7);
+            const params = new URLSearchParams({
+                room: ROOM_NAME,
+                identity,
+                name: candidate,
+                job_title: jobTitle,
+                resume_text: resumeText,
+                candidate,
+                interviewer: interviewerName,
+            });
+
+            let tokenData;
+            try {
+                const resp = await fetch(`${tokenServerUrl}?${params}`);
+                if (!resp.ok) throw new Error(`Token server returned ${resp.status}`);
+                tokenData = await resp.json();
+            } catch (e) {
+                setBadge("Error", "badge-error");
+                toast("Cannot reach token server: " + e.message, "error");
+                setProgress(0, "Failed to get token");
+                throw e;
+            }
+
+            const { token, livekit_url } = tokenData;
+            setProgress(25, "Requesting microphone…");
+
+            // ── 2. Get microphone (with full echo/noise cancellation) ────────────
+            let micStream;
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true,
+                        sampleRate: 48000,
+                        channelCount: 1,
+                    },
+                    video: false
+                });
+            } catch (e) {
+                // Fallback: try without advanced constraints
+                try {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                } catch (e2) {
+                    setBadge("Error", "badge-error");
+                    toast("Microphone access denied: " + e2.message, "error");
+                    setProgress(0, "Mic access denied");
+                    throw e2;
+                }
+            }
+
+            await setupMicVisualizer(micStream);
+            setProgress(40, "Joining LiveKit room…");
+
+            // ── 3. Create LiveKit room (with echo cancellation on LiveKit tracks too) ──
+            room = new LivekitClient.Room({
+                adaptiveStream: true,
+                dynacast: true,
+                audioCaptureDefaults: {
+                    noiseSuppression: true,
+                    echoCancellation: true,
+                    autoGainControl: true,
+                },
+            });
+
+            // ── 4. Wire events ────────────────────────────────────────────────────
+            room.on(LivekitClient.RoomEvent.Connected, () => {
+                connected = true;
+                setBadge("🟢 Live", "badge-live");
+                setProgress(60, "Connected — agent joining…");
+                toast("Connected to LiveKit room", "success");
+                startTimer();
+            });
+
+            room.on(LivekitClient.RoomEvent.Disconnected, (reason) => {
+                connected = false;
+                clearInterval(timerInt);
+                cancelAnimationFrame(animFrame);
+                // If it was a clean close by the agent (timer ended), stay on results screen.
+                // If user manually left, reset to setup.
+                if (!interviewCompleted) {
+                    setBadge("Disconnected", "badge-idle");
+                    setProgress(100, "Session ended");
+                    toast("Session ended", "info");
+                    $id("session-card").style.display = "none";
+                    $id("setup-card").style.display = "block";
+                    $id("start-btn").disabled = false;
+                }
+            });
+
+            // Agent disconnected = interview complete
+            room.on(LivekitClient.RoomEvent.ParticipantDisconnected, (participant) => {
+                if (participant.isAgent || (participant.identity && participant.identity.includes("agent"))) {
+                    interviewCompleted = true;
+                    clearInterval(timerInt);
+                    setBadge("Complete", "badge-done");
+                    setProgress(100, "Interview complete ✅");
+                    $id("timer-display").textContent = "Done";
+                    $id("timer-chip").classList.remove("warning");
+                    $id("agent-status").textContent = "Interview complete";
+                    $id("agent-bars").classList.add("idle");
+                    $id("agent-avatar").classList.remove("speaking");
+                    $id("q-display").textContent = "All done! Your answers have been recorded.";
+                    toast("Interview complete! Your answers have been saved.", "success");
+                    $id("answers-card").style.display = "block";
+                }
+            });
+
+            // Agent audio track
+            room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, pub, participant) => {
+                if (track.kind === LivekitClient.Track.Kind.Audio) {
+                    track.attach($id("agent-audio"));
+                    $id("agent-name").textContent = participant.name || "AI Interviewer";
+                    $id("agent-status").textContent = "Speaking…";
+                    $id("agent-bars").classList.remove("idle");
+                    $id("agent-avatar").classList.add("speaking");
+                    setProgress(100, "Interview in progress");
+                }
+            });
+
+            room.on(LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
+                if (track.kind === LivekitClient.Track.Kind.Audio) {
+                    track.detach();
+                    $id("agent-status").textContent = "Agent disconnected";
+                    $id("agent-bars").classList.add("idle");
+                    $id("agent-avatar").classList.remove("speaking");
+                }
+            });
+
+            // Participant joined (agent)
+            room.on(LivekitClient.RoomEvent.ParticipantConnected, (p) => {
+                $id("agent-status").textContent = (p.name || "Agent") + " joined";
+                setProgress(80, "Agent connected");
+                toast((p.name || "Agent") + " has joined the room", "success");
+            });
+
+            // Data messages from agent (evaluation JSON + transcript messages)
+            room.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
+                try {
+                    const msg = JSON.parse(new TextDecoder().decode(payload));
+
+                    // ── Evaluation JSON sent at end of interview ─────────────
+                    if (msg.type === "evaluation" && msg.data) {
+                        renderEvaluation(msg.data);
+                        return;
+                    }
+
+                    // ── Live transcript data messages ─────────────────────────
+                    if (msg.type === "transcript" && msg.text) {
+                        if (msg.role === "assistant") {
+                            // Flush any buffered user answer before agent speaks
+                            flushUserAnswerBuffer();
+                            appendTranscript("agent", msg.text);
+                            extractQuestion(msg.text);
+                        } else if (msg.role === "user") {
+                            appendTranscript("user", msg.text);
+                            userAnswerBuffer.push(msg.text);
+                        }
+                    }
+                } catch (_) { /* non-JSON data — ignore */ }
+            });
+
+            // Transcription events (LiveKit Agents 1.x publishes these)
+            // FIX: buffer user segments; flush as ONE answer when agent speaks next
+            room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
+                for (const seg of segments) {
+                    if (!seg.final) continue;
+                    const isAgent = !participant || participant.isAgent;
+
+                    if (isAgent) {
+                        // ── Agent spoke → flush buffered user answer first ────
+                        flushUserAnswerBuffer();
+
+                        appendTranscript("agent", seg.text);
+                        lastAgentText = seg.text;
+                        $id("agent-status").textContent = "Speaking…";
+                        $id("agent-bars").classList.remove("idle");
+                        $id("agent-avatar").classList.add("speaking");
+                        extractQuestion(seg.text);
+
+                    } else {
+                        // ── User spoke → accumulate into buffer ───────────────
+                        appendTranscript("user", seg.text);
+                        userAnswerBuffer.push(seg.text);
+                        $id("agent-status").textContent = "Listening…";
+                        $id("agent-bars").classList.add("idle");
+                        $id("agent-avatar").classList.remove("speaking");
+                    }
+                }
+            });
+
+            // Active speakers
+            room.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
+                const agentSpeaking = speakers.some(s => s.isAgent || s.identity !== identity);
+                const userSpeaking = speakers.some(s => s.identity === identity);
+                $id("agent-bars").classList.toggle("idle", !agentSpeaking);
+                $id("agent-avatar").classList.toggle("speaking", agentSpeaking);
+                if (agentSpeaking) $id("agent-status").textContent = "Speaking…";
+                else if (userSpeaking) $id("agent-status").textContent = "Listening to you…";
+                else $id("agent-status").textContent = "Waiting…";
+            });
+
+            // ── 5. Connect ────────────────────────────────────────────────────────
+            await room.connect(livekit_url, token);
+            setProgress(55, "Publishing microphone…");
+
+            // ── 6. Publish mic ────────────────────────────────────────────────────
+            micTrack = await LivekitClient.createLocalAudioTrack({
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+            });
+            await room.localParticipant.publishTrack(micTrack);
+
+            // ── 7. Mute mic for 5 s during agent's opening greeting ───────────────
+            // The agent speaks immediately. AEC needs ~3-5 s to train on the output
+            // signal before it can cancel it from the mic input — muting during this
+            // window eliminates the howl/screech at the start of every interview.
+            micMuted = true;
+            $id("mic-btn").className = "mic-btn off";
+            $id("mic-label").textContent = "Muted";
+            await micTrack.mute();
+            toast("Interview starting — mic muted 5 s during agent greeting…", "info");
+
+            setTimeout(async () => {
+                if (!micTrack) return;
+                micMuted = false;
+                $id("mic-btn").className = "mic-btn on";
+                $id("mic-label").textContent = "Live";
+                try { await micTrack.unmute(); } catch (_) { }
+                toast("Microphone is now live — speak your answer!", "success");
+            }, 5000);
+        }
+
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // ANSWER BUFFER HELPERS
+        // ════════════════════════════════════════════════════════════════════════════
+
+        function extractQuestion(agentText) {
+            // Extract the last question sentence from agent speech
+            const sentences = agentText.match(/[^.!?]+[?]/g);
+            if (sentences && sentences.length > 0) {
+                const q = sentences[sentences.length - 1].trim();
+                if (q.length > 15) {
+                    currentQuestion = q;
+                    $id("q-display").textContent = q.length > 100 ? q.slice(0, 97) + "…" : q;
+                }
+            } else if (!currentQuestion) {
+                currentQuestion = agentText;
+            }
+        }
+
+        function flushUserAnswerBuffer() {
+            if (userAnswerBuffer.length === 0) return;
+            const combined = userAnswerBuffer.join(" ").replace(/\s+/g, " ").trim();
+            userAnswerBuffer = [];
+            if (combined.split(/\s+/).length >= 3) {  // at least 3 words
+                logAnswer(currentQuestion, combined);
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // LEAVE
+        // ════════════════════════════════════════════════════════════════════════════
+
+        async function leaveRoom() {
+            flushUserAnswerBuffer();  // save any pending answer
+            clearInterval(timerInt);
+            cancelAnimationFrame(animFrame);
+            if (micTrack) { micTrack.stop(); micTrack = null; }
+            if (micSource) { micSource.disconnect(); }
+            if (audioCtx) { audioCtx.close(); }
+            if (room) { await room.disconnect(); room = null; }
+            $id("session-card").style.display = "none";
+            $id("setup-card").style.display = "block";
+            $id("start-btn").disabled = false;
+            setBadge("Not connected", "badge-idle");
+            toast("You have left the interview room.", "info");
+        }
+
+        function restartInterview() {
+            $id("evaluation-card").style.display = "none";
+            $id("answers-card").style.display = "none";
+            $id("session-card").style.display = "none";
+            $id("setup-card").style.display = "block";
+            $id("start-btn").disabled = false;
+            setBadge("Not connected", "badge-idle");
+            userAnswerBuffer = []; currentQuestion = "";
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // MIC MUTE TOGGLE
+        // ════════════════════════════════════════════════════════════════════════════
+
+        $id("mic-btn").addEventListener("click", async () => {
+            if (!micTrack) return;
+            micMuted = !micMuted;
+            if (micMuted) {
+                await micTrack.mute();
+                $id("mic-btn").className = "mic-btn off";
+                $id("mic-label").textContent = "Muted";
+                toast("Microphone muted", "warning");
+            } else {
+                await micTrack.unmute();
+                $id("mic-btn").className = "mic-btn on";
+                $id("mic-label").textContent = "Live";
+                toast("Microphone active", "success");
+            }
+        });
+
+        $id("leave-btn").addEventListener("click", () => leaveRoom());
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // FORM SUBMIT
+        // ════════════════════════════════════════════════════════════════════════════
+
+        $id("setup-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const candidate = $id("candidate-name").value.trim();
+            const jobTitle = $id("job-title").value.trim();
+            const resumeText = $id("resume-text").value.trim();
+            const interviewerName = $id("interviewer-name").value.trim() || "Lakshmi";
+            const tokenServerUrl = $id("token-server").value.trim();
+
+            if (!candidate || !jobTitle) {
+                toast("Please fill in your name and job title.", "warning");
+                return;
+            }
+
+            $id("start-btn").disabled = true;
+            $id("setup-card").style.display = "none";
+            $id("session-card").style.display = "block";
+
+            // Reset UI state
+            firstMsg = true; answerCount = 0; micMuted = false; interviewCompleted = false;
+            userAnswerBuffer = []; currentQuestion = "";
+            $id("evaluation-card").style.display = "none";
+            transcriptEl.innerHTML = '<span class="placeholder">Agent will begin speaking shortly…</span>';
+            $id("answer-list").innerHTML = '<p style="color:var(--muted);font-size:0.88rem">No answers captured yet.</p>';
+            $id("answers-card").style.display = "none";
+            $id("answer-count").textContent = "0";
+            $id("agent-name").textContent = interviewerName;
+            $id("agent-status").textContent = "Connecting…";
+            $id("q-display").textContent = "Generating questions for " + jobTitle + "…";
+            $id("timer-display").textContent = "2:00";
+            $id("mic-btn").className = "mic-btn on";
+            $id("mic-label").textContent = "Live";
+
+            try {
+                await connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName);
+            } catch (err) {
+                console.error("[CONNECT ERROR]", err);
+                $id("session-card").style.display = "none";
+                $id("setup-card").style.display = "block";
+                $id("start-btn").disabled = false;
+            }
+        });
+
+        // ── Pre-fill candidate name if available ──────────────────────────────────
+        $id("candidate-name").focus();
+
+        // ════════════════════════════════════════════════════════════════════════════
+        // EVALUATION RENDERER
+        // ════════════════════════════════════════════════════════════════════════════
+
+        const SCORE_COLORS = {
+            low: "#ff5c6e",
+            mid: "#f59e0b",
+            high: "#00d9a3",
+        };
+
+        function scoreColor(s, max = 10) {
+            const pct = s / max;
+            return pct < 0.4 ? SCORE_COLORS.low : pct < 0.7 ? SCORE_COLORS.mid : SCORE_COLORS.high;
+        }
+
+        function levelBadge(level, label) {
+            const cls = (level || "").toLowerCase();
+            const col = cls === "low" ? "var(--danger)" : cls === "medium" ? "#f59e0b" : "var(--success)";
+            return `<span class="eval-level-chip" style="border-color:${col};color:${col}">${label}: ${level || "—"}</span>`;
+        }
+
+        function renderEvaluation(ev) {
+            const card = $id("evaluation-card");
+            card.style.display = "block";
+            // scroll into view after a tick
+            setTimeout(() => card.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+            toast("📊 Your evaluation is ready!", "success");
+
+            const overall = ev.overall_evaluation || {};
+            const meta = ev.interview_metadata || {};
+
+            // ── Score ring ─────────────────────────────────────────────────────────
+            const score = parseFloat(overall.final_score) || 0;
+            $id("eval-score-num").textContent = score.toFixed(1);
+            const circumference = 2 * Math.PI * 50; // r=50
+            const offset = circumference - (score / 10) * circumference;
+            const ring = $id("eval-ring-fill");
+            ring.style.strokeDasharray = circumference;
+            ring.style.strokeDashoffset = offset;
+            ring.style.stroke = scoreColor(score);
+
+            // ── Verdict ────────────────────────────────────────────────────────────
+            const verdictEl = $id("eval-verdict");
+            verdictEl.textContent = overall.verdict || "—";
+            verdictEl.style.color = scoreColor(score);
+
+            // ── Meta chips ────────────────────────────────────────────────────────
+            $id("eval-meta-chips").innerHTML = [
+                `<span class="eval-chip">🎯 ${meta.candidate_role || "—"}</span>`,
+                `<span class="eval-chip">📋 ${meta.answered_questions ?? "—"}/${meta.total_questions ?? "—"} answered</span>`,
+                `<span class="eval-chip">⏱ ${meta.interview_duration_minutes ?? 2} min</span>`,
+            ].join("");
+
+            // ── Level stats ────────────────────────────────────────────────────────
+            $id("eval-stat-row").innerHTML = [
+                levelBadge(overall.hire_readiness, "Hire"),
+                levelBadge(overall.confidence_level, "Confidence"),
+                levelBadge(overall.communication_level, "Communication"),
+                levelBadge(overall.technical_depth, "Depth"),
+            ].join("");
+
+            // ── Skill Assessment ──────────────────────────────────────────────────
+            const skillsEl = $id("eval-skills");
+            skillsEl.innerHTML = "";
+            const skills = ev.skill_assessment || {};
+            Object.entries(skills).forEach(([name, info]) => {
+                const s = parseInt(info.score) || 0;
+                const col = scoreColor(s);
+                const pct = (s / 10) * 100;
+                skillsEl.insertAdjacentHTML("beforeend", `
+                    <div class="eval-skill-row">
+                        <div class="eval-skill-label">
+                            <span>${name.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</span>
+                            <span style="color:${col};font-weight:700">${s}/10</span>
+                        </div>
+                        <div class="eval-skill-bar-bg">
+                            <div class="eval-skill-bar-fill" style="width:${pct}%;background:${col}"></div>
+                        </div>
+                        ${info.notes ? `<div class="eval-skill-notes">${escHtml(info.notes)}</div>` : ""}
+                    </div>`);
+            });
+
+            // ── Strengths / Weaknesses ────────────────────────────────────────────
+            const strEl = $id("eval-strengths");
+            strEl.innerHTML = "";
+            (ev.strengths || []).forEach(s => strEl.insertAdjacentHTML("beforeend", `<li>${escHtml(s)}</li>`));
+
+            const wkEl = $id("eval-weaknesses");
+            wkEl.innerHTML = "";
+            (ev.weaknesses || []).forEach(w => wkEl.insertAdjacentHTML("beforeend", `<li>${escHtml(w)}</li>`));
+
+            // ── Improvement Plan ─────────────────────────────────────────────────
+            const plan = ev.improvement_plan || {};
+            const planEl = $id("eval-plan");
+            planEl.innerHTML = "";
+            const planSections = [
+                { label: "⚡ Immediate Actions", items: plan.immediate_actions },
+                { label: "📅 Short-term Goals", items: plan.short_term_goals },
+                { label: "🚀 Long-term Goals", items: plan.long_term_goals },
+            ];
+            planSections.forEach(({ label, items }) => {
+                if (!items || !items.length) return;
+                planEl.insertAdjacentHTML("beforeend", `
+                    <div class="eval-plan-col">
+                        <div class="eval-sub-title">${label}</div>
+                        <ul class="eval-list">${items.map(i => `<li>${escHtml(i)}</li>`).join("")}</ul>
+                    </div>`);
+            });
+
+            // ── Learning recommendations ──────────────────────────────────────────
+            const rec = ev.learning_recommendations || {};
+            $id("eval-topics").innerHTML = (rec.focus_topics || []).map(t => `<li>${escHtml(t)}</li>`).join("");
+            $id("eval-methods").innerHTML = (rec.practice_methods || []).map(m => `<li>${escHtml(m)}</li>`).join("");
+
+            // ── Confidence feedback ───────────────────────────────────────────────
+            const conf = ev.confidence_feedback || {};
+            const confEl = $id("eval-confidence");
+            const confCol = scoreColor({ low: 2, medium: 6, high: 9 }[(conf.current_level || "").toLowerCase()] || 5);
+            confEl.innerHTML = `
+                <div class="eval-conf-level" style="color:${confCol}">${conf.current_level || "—"}</div>
+                ${conf.observed_issues?.length ? `<div class="eval-sub-title" style="margin-top:10px">Observed Issues</div>
+                <ul class="eval-list eval-list-bad">${(conf.observed_issues || []).map(i => `<li>${escHtml(i)}</li>`).join("")}</ul>` : ""}
+                ${conf.confidence_building_tips?.length ? `<div class="eval-sub-title" style="margin-top:10px">Tips to Improve</div>
+                <ul class="eval-list eval-list-good">${(conf.confidence_building_tips || []).map(t => `<li>${escHtml(t)}</li>`).join("")}</ul>` : ""}
+            `;
+
+            // ── Final feedback ─────────────────────────────────────────────────────
+            const ff = ev.final_feedback || {};
+            $id("eval-final").innerHTML = `
+                <div class="eval-final-summary">${escHtml(ff.summary || "")}</div>
+                ${ff.next_step ? `<div class="eval-final-next">📌 Next step: ${escHtml(ff.next_step)}</div>` : ""}
+            `;
+        }
+    </script>
+</body>
+
+</html>
