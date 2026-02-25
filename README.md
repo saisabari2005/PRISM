@@ -280,12 +280,14 @@ livekit-voice-agent/
 ├── pyproject.toml       ← Python dependencies
 ├── .env.example         ← Template for environment variables (safe to commit)
 ├── .env                 ← Your actual API keys — DO NOT COMMIT
-├── audio/               ← Recorded answer WAV files (auto-created)
+├── audio/               ← Recorded answer WAV files (auto-created, gitignored)
 │   └── <interview_id>/
 │       ├── q1_20260225_080000.wav
 │       └── q2_20260225_080045.wav
-├── interview_report_*.json  ← Full interview report (auto-created)
-├── interview_report_*.md    ← Markdown report (auto-created)
+├── output/              ← Evaluation reports (auto-created, gitignored)
+│   └── <interview_id>/
+│       ├── interview_report_<id>_<ts>.json  ← Full eval JSON (sent to browser)
+│       └── interview_report_<id>_<ts>.md    ← Human-readable markdown report
 └── .venv/               ← Virtual environment (auto-created by uv)
 ```
 

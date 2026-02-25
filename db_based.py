@@ -54,7 +54,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 180     # hard 10-minute wall-clock limit
+INTERVIEW_DURATION_S = 600    # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
@@ -70,6 +70,7 @@ POSTGRES_DSN = os.getenv("POSTGRES_DSN")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 
 AUDIO_DIR         = Path("audio")
+OUTPUT_DIR        = Path("output")   # all JSON/MD reports land here
 AUDIO_SAMPLE_RATE = 16_000
 AUDIO_CHANNELS    = 1
 
@@ -665,8 +666,12 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
         "answers":        scored,
     }
 
-    json_path = f"interview_report_{iid}_{ts}.json"
-    md_path   = f"interview_report_{iid}_{ts}.md"
+    # ── Output directory: output/<interview_id>/ ─────────────────────────────
+    out_dir = OUTPUT_DIR / state.interview_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    json_path = str(out_dir / f"interview_report_{iid}_{ts}.json")
+    md_path   = str(out_dir / f"interview_report_{iid}_{ts}.md")
 
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)

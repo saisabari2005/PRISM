@@ -14,10 +14,12 @@ dist/
 build/
 *.egg
 
-# ── Generated interview data (local only) ─────────────────────────────────────
+# ── Generated interview data (local only — contain candidate PII) ─────────────
 audio/
+output/
 interview_report_*.json
 interview_report_*.md
+_test_*.py
 
 # ── Temp / dev files ───────────────────────────────────────────────────────────
 inspect_agent.py
