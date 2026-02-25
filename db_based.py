@@ -54,7 +54,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 600    # hard 10-minute wall-clock limit
+INTERVIEW_DURATION_S = 180    # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
@@ -444,66 +444,143 @@ async def db_finalize(state: SessionState, avg: float, rec: str,
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# ROLE → SKILL MAPPING  (Fix 1: role-aware skills)
+# ROLE → SKILL MAPPING  (role-aware evaluation)
 # ══════════════════════════════════════════════════════════════════════════════
-# Each key is a lowercase fragment that may appear in the job title.
-# Skills are ordered by importance for that role.
-# 'communication' is always appended automatically.
+# Rules:
+#   • Ordered MOST-SPECIFIC first. First matching entry wins.
+#     e.g. "computer vision" must appear before "ai", "mlops" before "machine learning".
+#   • Each entry: (list-of-lowercase-fragments) → (4 domain skills).
+#   • 'communication' is always appended as the mandatory 5th skill.
+#   • Skills ordered by importance for that specific role.
 
 _ROLE_SKILLS: list[tuple[list[str], list[str]]] = [
-    # AI / ML / Data roles
-    (["ai", "machine learning", "ml engineer", "deep learning", "nlp"],
-     ["machine_learning", "deep_learning", "python_programming", "data_analysis"]),
 
-    (["data scientist", "data science"],
+    # ── Computer Vision (before generic 'ai') ──────────────────────────────────
+    (["computer vision", "cv engineer"],
+     ["computer_vision", "deep_learning", "model_evaluation", "python_programming"]),
+
+    # ── NLP (before generic 'ai') ────────────────────────────────────────────
+    (["nlp engineer", "natural language"],
+     ["natural_language_processing", "deep_learning", "text_preprocessing", "python_programming"]),
+
+    # ── Generative AI / LLM / Prompt Engineering (before 'ai') ────────────
+    (["generative ai", "llm engineer", "large language model", "prompt engineer"],
+     ["large_language_models", "prompt_engineering", "rag_and_fine_tuning", "python_programming"]),
+
+    # ── MLOps (before 'machine learning') ────────────────────────────────
+    (["mlops"],
+     ["model_deployment", "ci_cd_for_ml", "experiment_tracking", "python_programming"]),
+
+    # ── AI Platform / AI Infrastructure (before 'ai') ───────────────────
+    (["ai platform engineer", "ai infrastructure"],
+     ["distributed_systems", "model_serving", "cloud_services", "python_programming"]),
+
+    # ── ML Engineer (before generic 'ai') ──────────────────────────────
+    (["machine learning engineer", "ml engineer"],
+     ["machine_learning", "model_deployment", "feature_engineering", "python_programming"]),
+
+    # ── AI Engineer ────────────────────────────────────────────────────
+    (["ai engineer"],
+     ["machine_learning", "deep_learning", "ai_system_design", "python_programming"]),
+
+    # ── Applied / Research Scientist ───────────────────────────────────
+    (["applied scientist", "research scientist"],
+     ["research_methodology", "machine_learning", "statistical_analysis", "experimentation"]),
+
+    # ── Data Scientist / Decision Scientist (before 'data analyst') ────────
+    (["data scientist", "decision scientist"],
      ["statistical_analysis", "machine_learning", "python_programming", "data_visualization"]),
 
-    (["data analyst", "business analyst"],
-     ["sql_querying", "data_visualization", "statistical_analysis", "excel_and_reporting"]),
-
-    (["data engineer", "etl"],
+    # ── Data Engineer / Analytics Engineer (before 'data analyst') ────────
+    (["data engineer", "analytics engineer", "etl engineer"],
      ["data_pipeline", "sql_querying", "cloud_services", "python_programming"]),
 
-    # Software engineering
-    (["backend", "back end", "back-end", "server"],
+    # ── Data Analyst / BI Engineer ───────────────────────────────────
+    (["data analyst", "business analyst", "business intelligence", "bi engineer"],
+     ["sql_querying", "data_visualization", "statistical_analysis", "excel_and_reporting"]),
+
+    # ── Software Architect / Technical Lead (before 'software engineer') ─────
+    (["software architect", "technical lead"],
+     ["system_design", "architecture_patterns", "technical_leadership", "code_review"]),
+
+    # ── Systems Engineer / Embedded ───────────────────────────────────
+    (["systems engineer", "embedded software", "firmware"],
+     ["low_level_programming", "operating_systems", "hardware_interfaces", "real_time_systems"]),
+
+    # ── Desktop Application Engineer ──────────────────────────────────
+    (["desktop application", "desktop engineer"],
+     ["application_architecture", "ui_frameworks", "performance_optimization", "debugging_and_testing"]),
+
+    # ── Backend Engineer ──────────────────────────────────────────────
+    (["backend", "back end", "back-end"],
      ["api_design", "database_design", "system_design", "debugging_and_testing"]),
 
-    (["frontend", "front end", "front-end", "ui engineer", "react", "angular"],
-     ["javascript", "ui_ux_principles", "performance_optimization", "testing"]),
+    # ── Frontend Engineer ────────────────────────────────────────────
+    (["frontend", "front end", "front-end", "ui engineer"],
+     ["javascript", "ui_ux_principles", "performance_optimization", "accessibility"]),
 
+    # ── Full Stack Engineer ───────────────────────────────────────────
     (["full stack", "full-stack", "fullstack"],
      ["api_design", "javascript", "database_design", "system_design"]),
 
-    (["devops", "cloud engineer", "sre", "platform engineer"],
-     ["cloud_services", "ci_cd", "infrastructure_as_code", "monitoring_and_observability"]),
+    # ── Site Reliability Engineer (before 'sre' could match elsewhere) ──────
+    (["site reliability", "sre"],
+     ["monitoring_and_observability", "incident_management", "performance_tuning", "cloud_services"]),
 
+    # ── DevOps Engineer ───────────────────────────────────────────────
+    (["devops"],
+     ["ci_cd", "infrastructure_as_code", "containerization", "monitoring_and_observability"]),
+
+    # ── Cloud Engineer ────────────────────────────────────────────────
+    (["cloud engineer"],
+     ["cloud_services", "infrastructure_as_code", "networking", "security_best_practices"]),
+
+    # ── Platform Engineer ────────────────────────────────────────────
+    (["platform engineer"],
+     ["ci_cd", "infrastructure_as_code", "developer_tooling", "cloud_services"]),
+
+    # ── Security / AppSec (before generic 'engineer') ────────────────────
+    (["security engineer", "application security", "appsec", "cybersecurity", "penetration"],
+     ["vulnerability_assessment", "secure_coding", "cryptography", "network_security"]),
+
+    # ── QA / SDET ───────────────────────────────────────────────────
+    (["qa engineer", "quality assurance", "test engineer", "sdet"],
+     ["test_design", "automation_frameworks", "bug_reporting", "performance_testing"]),
+
+    # ── Mobile (Android / iOS / Flutter / React Native) ──────────────────
     (["mobile", "android", "ios", "flutter", "react native"],
      ["mobile_architecture", "ui_ux_principles", "api_integration", "performance_optimization"]),
 
-    (["qa", "quality assurance", "test engineer", "sdet"],
-     ["test_design", "automation_frameworks", "bug_reporting", "performance_testing"]),
+    # ── Game Developer ───────────────────────────────────────────────
+    (["game developer", "game engineer"],
+     ["game_development", "graphics_programming", "physics_simulation", "performance_optimization"]),
 
-    (["security", "cybersecurity", "penetration"],
-     ["network_security", "vulnerability_assessment", "cryptography", "secure_coding"]),
+    # ── AR / VR Engineer ─────────────────────────────────────────────
+    (["ar/vr", "ar engineer", "vr engineer", "augmented reality", "virtual reality", "xr"],
+     ["3d_graphics", "spatial_computing", "performance_optimization", "hardware_integration"]),
 
-    (["product manager", "product owner"],
-     ["product_thinking", "stakeholder_management", "data_driven_decisions", "roadmap_planning"]),
+    # ── Generic Software Engineer / SWE (broadest — must be last SWE entry) ──
+    ([
+        "software engineer", "swe", "software developer",
+    ],
+     ["problem_solving", "system_design", "code_quality", "debugging_and_testing"]),
 ]
 
-# Generic fallback (software engineer / unknown roles)
+# Absolute fallback when no pattern matches
 _DEFAULT_SKILLS = ["problem_solving", "system_design", "code_quality", "debugging_and_testing"]
 
 
 def _skills_for_role(role_title: str) -> list[str]:
-    """Return the 5 skills (including communication) most relevant to role_title."""
+    """
+    Return 5 skills (4 domain + communication) relevant to role_title.
+    The first entry in _ROLE_SKILLS whose keyword list appears anywhere in the
+    job title wins — so list entries from most-specific to least-specific.
+    """
     rt = role_title.lower()
     for keywords, skills in _ROLE_SKILLS:
         if any(kw in rt for kw in keywords):
-            base = skills[:4]   # take at most 4 domain skills
-            break
-    else:
-        base = _DEFAULT_SKILLS[:4]
-    return base + ["communication"]   # communication always last
+            return skills[:4] + ["communication"]
+    return _DEFAULT_SKILLS[:4] + ["communication"]  # fallback
 
 
 # ── Experience-level skill weight tables (Fix 4) ─────────────────────────────
