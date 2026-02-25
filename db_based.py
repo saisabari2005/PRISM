@@ -54,7 +54,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 600      # hard 10-minute wall-clock limit
+INTERVIEW_DURATION_S = 180     # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
@@ -443,6 +443,95 @@ async def db_finalize(state: SessionState, avg: float, rec: str,
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# ROLE → SKILL MAPPING  (Fix 1: role-aware skills)
+# ══════════════════════════════════════════════════════════════════════════════
+# Each key is a lowercase fragment that may appear in the job title.
+# Skills are ordered by importance for that role.
+# 'communication' is always appended automatically.
+
+_ROLE_SKILLS: list[tuple[list[str], list[str]]] = [
+    # AI / ML / Data roles
+    (["ai", "machine learning", "ml engineer", "deep learning", "nlp"],
+     ["machine_learning", "deep_learning", "python_programming", "data_analysis"]),
+
+    (["data scientist", "data science"],
+     ["statistical_analysis", "machine_learning", "python_programming", "data_visualization"]),
+
+    (["data analyst", "business analyst"],
+     ["sql_querying", "data_visualization", "statistical_analysis", "excel_and_reporting"]),
+
+    (["data engineer", "etl"],
+     ["data_pipeline", "sql_querying", "cloud_services", "python_programming"]),
+
+    # Software engineering
+    (["backend", "back end", "back-end", "server"],
+     ["api_design", "database_design", "system_design", "debugging_and_testing"]),
+
+    (["frontend", "front end", "front-end", "ui engineer", "react", "angular"],
+     ["javascript", "ui_ux_principles", "performance_optimization", "testing"]),
+
+    (["full stack", "full-stack", "fullstack"],
+     ["api_design", "javascript", "database_design", "system_design"]),
+
+    (["devops", "cloud engineer", "sre", "platform engineer"],
+     ["cloud_services", "ci_cd", "infrastructure_as_code", "monitoring_and_observability"]),
+
+    (["mobile", "android", "ios", "flutter", "react native"],
+     ["mobile_architecture", "ui_ux_principles", "api_integration", "performance_optimization"]),
+
+    (["qa", "quality assurance", "test engineer", "sdet"],
+     ["test_design", "automation_frameworks", "bug_reporting", "performance_testing"]),
+
+    (["security", "cybersecurity", "penetration"],
+     ["network_security", "vulnerability_assessment", "cryptography", "secure_coding"]),
+
+    (["product manager", "product owner"],
+     ["product_thinking", "stakeholder_management", "data_driven_decisions", "roadmap_planning"]),
+]
+
+# Generic fallback (software engineer / unknown roles)
+_DEFAULT_SKILLS = ["problem_solving", "system_design", "code_quality", "debugging_and_testing"]
+
+
+def _skills_for_role(role_title: str) -> list[str]:
+    """Return the 5 skills (including communication) most relevant to role_title."""
+    rt = role_title.lower()
+    for keywords, skills in _ROLE_SKILLS:
+        if any(kw in rt for kw in keywords):
+            base = skills[:4]   # take at most 4 domain skills
+            break
+    else:
+        base = _DEFAULT_SKILLS[:4]
+    return base + ["communication"]   # communication always last
+
+
+# ── Experience-level skill weight tables (Fix 4) ─────────────────────────────
+# Multiplier applied to each skill's raw score when computing the final
+# weighted score.  The fifth skill is always 'communication' (index 4).
+# Weights must sum to 5.0 so the output stays in the same range.
+
+_EXPERIENCE_WEIGHTS: dict[str, list[float]] = {
+    # Fresher: communication + foundational knowledge matter most
+    "Fresher": [0.8, 0.8, 0.8, 0.8, 1.8],
+    # Junior: balanced, slight emphasis on communication
+    "Junior":  [0.9, 0.9, 0.9, 0.9, 1.4],
+    # Mid: all skills weighted equally
+    "Mid":     [1.0, 1.0, 1.0, 1.0, 1.0],
+    # Senior: deep technical skills weighted heavier than communication
+    "Senior":  [1.2, 1.2, 1.2, 1.0, 0.4],
+}
+_EXPERIENCE_WEIGHTS["default"] = _EXPERIENCE_WEIGHTS["Mid"]
+
+
+def _weighted_score(skill_scores: list[float], experience_level: str) -> float:
+    """Compute weighted final score (0-10) from 5 skill scores using experience weights."""
+    weights = _EXPERIENCE_WEIGHTS.get(experience_level, _EXPERIENCE_WEIGHTS["default"])
+    scores  = (skill_scores + [5.0] * 5)[:5]   # pad to 5 in case of missing
+    raw = sum(s * w for s, w in zip(scores, weights)) / sum(weights)
+    return round(raw, 1)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # SCORING  (Groq when OpenAI absent)
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -526,14 +615,38 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
     ts  = datetime.now().strftime("%Y%m%d_%H%M%S")
     iid = state.interview_id[:8]
 
-    valid = [a for a in scored if a.get("score", 0) > 0]
-    avg   = sum(a["score"] for a in valid) / max(1, len(valid)) if valid else 0.0
-    rec   = (
-        "Strong Hire" if avg >= 4.0 else
-        "Lean Hire"   if avg >= 3.0 else
-        "No Hire"     if avg  > 0.0 else
-        "Incomplete"
+    valid    = [a for a in scored if a.get("score", 0) > 0]
+    num_total = len(state.questions) if state.questions else max(1, len(scored))
+    num_ans   = len(valid)
+
+    # ── Fix 2: Normalise by coverage ratio ─────────────────────────────────
+    coverage_ratio = num_ans / num_total  # 0.0 – 1.0
+    raw_avg = sum(a["score"] for a in valid) / max(1, num_ans) if valid else 0.0
+    # Normalised avg penalises partial completion gently:
+    #   full interview  (1.0) → no penalty
+    #   half interview  (0.5) → 0.71× penalty   (sqrt damping)
+    #   zero answers    (0.0) → 0.0
+    import math
+    normalised_avg = raw_avg * math.sqrt(coverage_ratio)
+
+    # ── Fix 3: Evaluation gating ────────────────────────────────────────────
+    MIN_ANSWERS_FOR_VERDICT = 2
+    MIN_COVERAGE_FOR_VERDICT = 0.30   # 30 %
+    enough_data = (
+        num_ans >= MIN_ANSWERS_FOR_VERDICT
+        and coverage_ratio >= MIN_COVERAGE_FOR_VERDICT
     )
+
+    if not enough_data:
+        rec = "Insufficient Data"
+    elif normalised_avg >= 4.0:
+        rec = "Strong Hire"
+    elif normalised_avg >= 3.0:
+        rec = "Lean Hire"
+    elif normalised_avg > 0.0:
+        rec = "No Hire"
+    else:
+        rec = "Incomplete"
 
     report = {
         "interview_id":   state.interview_id,
@@ -543,8 +656,12 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
         "ended_at":       state.ended_at_utc,
         "duration_s":     INTERVIEW_DURATION_S,
         "total_answers":  len(scored),
-        "average_score":  round(avg, 2),
+        "answers_scored": num_ans,
+        "coverage_ratio": round(coverage_ratio, 2),
+        "raw_average_score":        round(raw_avg, 2),
+        "normalised_average_score": round(normalised_avg, 2),
         "recommendation": rec,
+        "evaluation_status": "ok" if enough_data else "insufficient_data",
         "answers":        scored,
     }
 
@@ -561,9 +678,13 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
         f"**Date:** {datetime.now().strftime('%Y-%m-%d %H:%M')} UTC",
         "",
         "## Summary",
-        f"| Total answers | {len(scored)} |",
-        f"| Average score | {avg:.1f} / 5.0 |",
+        f"| Total questions    | {num_total} |",
+        f"| Answers collected  | {num_ans} |",
+        f"| Coverage           | {coverage_ratio*100:.0f}% |",
+        f"| Raw avg score      | {raw_avg:.1f} / 5.0 |",
+        f"| Normalised score   | {normalised_avg:.1f} / 5.0 |",
         f"| **Recommendation** | **{rec}** |",
+        f"| Evaluation status  | {'✅ Sufficient data' if enough_data else '⚠️ Insufficient data'} |",
         "",
         "## Answer Breakdown",
     ]
@@ -579,8 +700,8 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
         f.write("\n".join(lines))
 
     logger.info(f"[REPORT] {json_path}  |  {md_path}")
-    logger.info(f"[REPORT] {rec} | avg={avg:.1f} | answers={len(scored)}")
-    return json_path, md_path, avg, rec
+    logger.info(f"[REPORT] {rec} | normalised={normalised_avg:.1f} | raw={raw_avg:.1f} | coverage={coverage_ratio:.0%} | answers={num_ans}/{num_total}")
+    return json_path, md_path, normalised_avg, rec
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -606,45 +727,73 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
     num_a = len(state.answers)
     now   = _now()
 
-    # ── Plain-text field description (avoids JSON-template placeholder confusion
-    #    that caused Groq's json_object validator to reject the response)
+    # ── Fix 1: Role-aware skills ─────────────────────────────────────────────
+    role_skills = _skills_for_role(state.role_title)   # e.g. ["api_design", ..., "communication"]
+    skills_desc = ", ".join(role_skills)
+
+    # ── Fix 2: Coverage ratio ────────────────────────────────────────────────
+    import math
+    coverage_ratio = num_a / max(1, num_q)
+    coverage_pct   = f"{coverage_ratio * 100:.0f}%"
+
+    # ── Fix 3: Evaluation gating ─────────────────────────────────────────────
+    enough_data = num_a >= 2 and coverage_ratio >= 0.30
+    gating_note = (
+        ""
+        if enough_data
+        else (
+            f"\nWARNING: Only {num_a} of {num_q} questions were answered ({coverage_pct} coverage). "
+            "Set evaluation_status to 'insufficient_data'. "
+            "Keep verdict and hire_readiness as 'Undetermined' — do NOT guess. "
+            "Lower your confidence in all scores accordingly."
+        )
+    )
+
+    # ── Prompt (plain-text field descriptions — avoids JSON-template placeholder
+    #    confusion that caused Groq's json_object validator to reject the response)
     prompt = f"""You are a senior technical interviewer. Evaluate the following interview and return a single valid JSON object.
 
 INTERVIEW DETAILS:
 - Role: {state.role_title}
 - Candidate: {state.candidate_name}
 - Interview ID: {state.interview_id}
-- Total questions: {num_q} | Answered: {num_a}
-- Duration: 10 minutes | Timestamp: {now}
+- Total questions: {num_q} | Answered: {num_a} | Coverage: {coverage_pct}
+- Duration: {INTERVIEW_DURATION_S // 60} minutes | Timestamp: {now}
+{gating_note}
 
 FULL TRANSCRIPT:
 {qa_block}
 
-Return a JSON object with exactly these 9 top-level keys:
+Return a JSON object with exactly these 10 top-level keys:
 
-"interview_metadata": object with keys: interview_id (string "{state.interview_id}"), candidate_role (string "{state.role_title}"), experience_level (one of: Fresher, Junior, Mid, Senior), interview_duration_minutes (integer 2), total_questions (integer {num_q}), answered_questions (integer {num_a}), evaluation_timestamp (string "{now}")
+"interview_metadata": object with keys: interview_id (string "{state.interview_id}"), candidate_role (string "{state.role_title}"), experience_level (one of: Fresher, Junior, Mid, Senior — infer from the transcript), interview_duration_minutes (integer {INTERVIEW_DURATION_S // 60}), total_questions (integer {num_q}), answered_questions (integer {num_a}), coverage_percentage (string "{coverage_pct}"), evaluation_timestamp (string "{now}")
 
-"overall_evaluation": object with keys: final_score (number 0.0-10.0), verdict (one of: Needs Improvement, Average, Good, Excellent), hire_readiness (one of: Not Ready, Intern Ready, Entry-Level Ready, Mid-Level Ready), confidence_level (one of: Low, Medium, High), communication_level (one of: Low, Medium, High), technical_depth (one of: Low, Medium, High)
+"evaluation_status": string — use "ok" if enough data exists to judge, or "insufficient_data" if fewer than 2 answers were given or coverage < 30%
 
-"skill_assessment": object with exactly 5 entries. Keys must be snake_case skill names relevant to role "{state.role_title}". Always include "communication" as one key. Each value is an object: score (integer 1-10), notes (string with one sentence)
+"overall_evaluation": object with keys: final_score (number 0.0-10.0 — scale DOWN proportionally if coverage < 100%), verdict (one of: Needs Improvement, Average, Good, Excellent, Undetermined — use Undetermined if evaluation_status is insufficient_data), hire_readiness (one of: Not Ready, Intern Ready, Entry-Level Ready, Mid-Level Ready, Undetermined), confidence_level (one of: Low, Medium, High), communication_level (one of: Low, Medium, High), technical_depth (one of: Low, Medium, High)
 
-"strengths": array of exactly 3 strings, each describing a specific strength observed in the transcript
+"skill_assessment": object with EXACTLY these 5 snake_case keys: {skills_desc}. Each value is: score (integer 1-10, use null if there is no evidence), notes (string with one sentence based only on what was said)
 
-"weaknesses": array of exactly 3 strings, each describing a specific weakness observed in the transcript
+"strengths": array of exactly 3 strings — specific strengths from the transcript (write "Insufficient data" if not enough answers)
+
+"weaknesses": array of exactly 3 strings — specific weaknesses from the transcript (write "Insufficient data" if not enough answers)
 
 "improvement_plan": object with keys: immediate_actions (array of 2 strings), short_term_goals (array of 2 strings), long_term_goals (array of 2 strings)
 
-"learning_recommendations": object with keys: focus_topics (array of 3 strings), practice_methods (array of 3 strings)
+"learning_recommendations": object with keys: focus_topics (array of 3 strings relevant to {state.role_title}), practice_methods (array of 3 strings)
 
 "confidence_feedback": object with keys: current_level (one of: Low, Medium, High), observed_issues (array of 2 strings), confidence_building_tips (array of 3 strings)
 
 "final_feedback": object with keys: summary (string 2-3 sentences based on actual answers), next_step (string one specific actionable step)
 
 CRITICAL RULES:
-1. Base ALL observations on what was actually said in the transcript.
-2. Speech has ASR errors — be fair and generous in scoring.
-3. Return ONLY the JSON object. No markdown, no explanation, no code fences.
-4. Every JSON object must close with a curly brace. Every array must close with a square bracket."""
+1. Base ALL observations on what was actually said in the transcript — never invent facts.
+2. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}
+3. Speech has ASR errors — be fair and generous in scoring.
+4. If evaluation_status is insufficient_data, set verdict and hire_readiness to "Undetermined".
+5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/5 questions should NOT score 9/10.
+6. Return ONLY the JSON object. No markdown, no code fences, no commentary.
+7. Every JSON object closes with a curly brace. Every array closes with a square bracket."""
 
     import groq as groq_sdk
     try:
@@ -658,12 +807,36 @@ CRITICAL RULES:
         )
         raw  = resp.choices[0].message.content.strip()
         data = json.loads(raw)
-        logger.info(f"[EVAL] Full evaluation generated for '{state.candidate_name}'")
+
+        # ── Fix 4: Apply experience-level weighting post-hoc ─────────────────
+        exp_level = (
+            data.get("interview_metadata", {})
+                .get("experience_level", "Mid")
+        )
+        sa = data.get("skill_assessment", {})
+        skill_raw_scores = [
+            (sa.get(sk, {}) or {}).get("score") or 5
+            for sk in role_skills
+        ]
+        weighted = _weighted_score(skill_raw_scores, exp_level)
+
+        # Inject the weighted score and gating status into the returned data
+        if "overall_evaluation" in data:
+            data["overall_evaluation"]["weighted_skill_score"] = weighted
+        data["evaluation_status"]  = data.get("evaluation_status", "ok" if enough_data else "insufficient_data")
+        data["coverage_ratio"]     = round(coverage_ratio, 2)
+        data["role_skills_used"]   = role_skills
+        data["experience_weights"] = _EXPERIENCE_WEIGHTS.get(exp_level, _EXPERIENCE_WEIGHTS["default"])
+
+        logger.info(
+            f"[EVAL] Generated for '{state.candidate_name}' | "
+            f"exp={exp_level} | weighted={weighted} | "
+            f"status={data['evaluation_status']} | coverage={coverage_pct}"
+        )
         return data
     except Exception as exc:
         logger.error(f"[EVAL] Generation failed: {exc}")
         return {}
-
 
 
 # ══════════════════════════════════════════════════════════════════════════════
