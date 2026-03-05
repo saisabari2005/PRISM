@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -36,12 +37,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+import groq as groq_sdk          # BUG-8/9 FIX: top-level import, never shadowed
+
 import asyncpg
 from dotenv import load_dotenv
 
 from livekit import agents, rtc
 from livekit.agents import AgentServer, AgentSession, Agent, JobContext
-from livekit.plugins import deepgram, groq, silero
+from livekit.plugins import deepgram, groq as lk_groq, silero  # BUG-8 FIX: alias lk_groq to avoid shadowing
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -54,7 +57,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 180    # hard 10-minute wall-clock limit
+INTERVIEW_DURATION_S = 240      # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
@@ -123,9 +126,9 @@ async def generate_questions(job_title: str, resume_text: str) -> list[str]:
         "- No extra text, no markdown."
     )
 
-    import groq as groq_sdk  # direct SDK — not the livekit plugin
+    # BUG-8 FIX: groq_sdk already imported at top-level — no local import needed
     try:
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
+        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)  # top-level groq_sdk
         resp   = await client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": prompt}],
@@ -217,8 +220,12 @@ async def make_pool() -> asyncpg.Pool:
     return pool
 
 
-async def _safe_exec(pool: asyncpg.Pool, sql: str, *args,
+async def _safe_exec(pool: Optional[asyncpg.Pool], sql: str, *args,
                      interview_id: str = "unknown", context: str = "") -> None:
+    # BUG-4 FIX: guard against None pool (pool not yet ready)
+    if pool is None:
+        logger.error(f"[DB-ERROR] {context}: pool is None — DB write skipped")
+        return
     try:
         async with pool.acquire() as conn:
             await conn.execute(sql, *args)
@@ -348,9 +355,14 @@ class SessionState:
     questions:       list[str]        = field(default_factory=list)
     question_index:  int              = 0
 
-    # FIX 3: buffer accumulates raw STT fragments; flushed as ONE answer
+    # answer_buffer accumulates raw STT fragments; flushed as ONE answer per question
     answer_buffer:   list[str]        = field(default_factory=list)
     last_speech_at:  float            = 0.0
+
+    # BUG-6 FIX: track which question index has already been flushed
+    # so that on_user_speech_committed and _silence_watcher can't
+    # both flush the same question (race condition).
+    flushed_for_q:   int              = -1
 
     answers:         list[AnswerRecord] = field(default_factory=list)
     started_at:      float            = 0.0
@@ -359,7 +371,7 @@ class SessionState:
     ended:           bool             = False
     session_closed:  bool             = False
 
-    pool:            Optional[asyncpg.Pool] = None  # FIX 4: per-session
+    pool:            Optional[asyncpg.Pool] = None  # per-session pool
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -637,7 +649,7 @@ async def _run_scoring(state: SessionState) -> list[dict]:
 
     scored_dicts: list[dict] = []
     try:
-        import groq as groq_sdk
+        # BUG-8 FIX: use top-level groq_sdk
         client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
         resp   = await client.chat.completions.create(
             model="llama-3.3-70b-versatile",
@@ -704,7 +716,7 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
     #   full interview  (1.0) → no penalty
     #   half interview  (0.5) → 0.71× penalty   (sqrt damping)
     #   zero answers    (0.0) → 0.0
-    import math
+    # BUG-9 FIX: math imported at top-level now
     normalised_avg = raw_avg * math.sqrt(coverage_ratio)
 
     # ── Fix 3: Evaluation gating ────────────────────────────────────────────
@@ -809,12 +821,11 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
     num_a = len(state.answers)
     now   = _now()
 
-    # ── Fix 1: Role-aware skills ─────────────────────────────────────────────
-    role_skills = _skills_for_role(state.role_title)   # e.g. ["api_design", ..., "communication"]
+    # Role-aware skills
+    role_skills = _skills_for_role(state.role_title)
     skills_desc = ", ".join(role_skills)
 
-    # ── Fix 2: Coverage ratio ────────────────────────────────────────────────
-    import math
+    # Coverage ratio (BUG-9 FIX: math imported at top-level)
     coverage_ratio = num_a / max(1, num_q)
     coverage_pct   = f"{coverage_ratio * 100:.0f}%"
 
@@ -831,55 +842,69 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         )
     )
 
-    # ── Prompt (plain-text field descriptions — avoids JSON-template placeholder
-    #    confusion that caused Groq's json_object validator to reject the response)
-    prompt = f"""You are a senior technical interviewer. Evaluate the following interview and return a single valid JSON object.
+    # BUG-5 FIX: Build prompt with string concatenation to avoid f-string brace
+    # conflicts. The JSON field descriptions contain { } which Python's f-string
+    # tries to interpolate, causing KeyError or malformed prompts.
+    # We use a plain string with explicit variable substitution only where needed.
+    prompt = (
+        "You are a senior technical interviewer. Evaluate the following interview "
+        "and return a single valid JSON object.\n\n"
+        "INTERVIEW DETAILS:\n"
+        f"- Role: {state.role_title}\n"
+        f"- Candidate: {state.candidate_name}\n"
+        f"- Interview ID: {state.interview_id}\n"
+        f"- Total questions: {num_q} | Answered: {num_a} | Coverage: {coverage_pct}\n"
+        f"- Duration: {INTERVIEW_DURATION_S // 60} minutes | Timestamp: {now}\n"
+        + (gating_note + "\n" if gating_note else "")
+        + "\nFULL TRANSCRIPT:\n"
+        f"{qa_block}\n\n"
+        "Return a JSON object with exactly these 10 top-level keys:\n\n"
+        '"interview_metadata": object with keys: '
+        f'interview_id (string "{state.interview_id}"), '
+        f'candidate_role (string "{state.role_title}"), '
+        "experience_level (one of: Fresher, Junior, Mid, Senior — infer from the transcript), "
+        f"interview_duration_minutes (integer {INTERVIEW_DURATION_S // 60}), "
+        f"total_questions (integer {num_q}), answered_questions (integer {num_a}), "
+        f'coverage_percentage (string "{coverage_pct}"), '
+        f'evaluation_timestamp (string "{now}")\n\n'
+        '"evaluation_status": string — use "ok" if enough data exists to judge, '
+        'or "insufficient_data" if fewer than 2 answers were given or coverage < 30%\n\n'
+        '"overall_evaluation": object with keys: '
+        "final_score (number 0.0-10.0 — scale DOWN proportionally if coverage < 100%), "
+        "verdict (one of: Needs Improvement, Average, Good, Excellent, Undetermined — "
+        "use Undetermined if evaluation_status is insufficient_data), "
+        "hire_readiness (one of: Not Ready, Intern Ready, Entry-Level Ready, Mid-Level Ready, Undetermined), "
+        "confidence_level (one of: Low, Medium, High), "
+        "communication_level (one of: Low, Medium, High), "
+        "technical_depth (one of: Low, Medium, High)\n\n"
+        f'"skill_assessment": object with EXACTLY these 5 snake_case keys: {skills_desc}. '
+        "Each value is: score (integer 1-10, use null if there is no evidence), "
+        "notes (string with one sentence based only on what was said)\n\n"
+        '"strengths": array of exactly 3 strings — specific strengths from the transcript '
+        '(write "Insufficient data" if not enough answers)\n\n'
+        '"weaknesses": array of exactly 3 strings — specific weaknesses from the transcript '
+        '(write "Insufficient data" if not enough answers)\n\n'
+        '"improvement_plan": object with keys: immediate_actions (array of 2 strings), '
+        "short_term_goals (array of 2 strings), long_term_goals (array of 2 strings)\n\n"
+        f'"learning_recommendations": object with keys: focus_topics (array of 3 strings '
+        f'relevant to {state.role_title}), practice_methods (array of 3 strings)\n\n'
+        '"confidence_feedback": object with keys: current_level (one of: Low, Medium, High), '
+        "observed_issues (array of 2 strings), confidence_building_tips (array of 3 strings)\n\n"
+        '"final_feedback": object with keys: summary (string 2-3 sentences based on actual answers), '
+        "next_step (string one specific actionable step)\n\n"
+        "CRITICAL RULES:\n"
+        "1. Base ALL observations on what was actually said in the transcript — never invent facts.\n"
+        f"2. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}\n"
+        "3. Speech has ASR errors — be fair and generous in scoring.\n"
+        '4. If evaluation_status is insufficient_data, set verdict and hire_readiness to "Undetermined".\n'
+        "5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/5 questions should NOT score 9/10.\n"
+        "6. Return ONLY the JSON object. No markdown, no code fences, no commentary.\n"
+        "7. Every JSON object closes with a curly brace. Every array closes with a square bracket."
+    )
 
-INTERVIEW DETAILS:
-- Role: {state.role_title}
-- Candidate: {state.candidate_name}
-- Interview ID: {state.interview_id}
-- Total questions: {num_q} | Answered: {num_a} | Coverage: {coverage_pct}
-- Duration: {INTERVIEW_DURATION_S // 60} minutes | Timestamp: {now}
-{gating_note}
-
-FULL TRANSCRIPT:
-{qa_block}
-
-Return a JSON object with exactly these 10 top-level keys:
-
-"interview_metadata": object with keys: interview_id (string "{state.interview_id}"), candidate_role (string "{state.role_title}"), experience_level (one of: Fresher, Junior, Mid, Senior — infer from the transcript), interview_duration_minutes (integer {INTERVIEW_DURATION_S // 60}), total_questions (integer {num_q}), answered_questions (integer {num_a}), coverage_percentage (string "{coverage_pct}"), evaluation_timestamp (string "{now}")
-
-"evaluation_status": string — use "ok" if enough data exists to judge, or "insufficient_data" if fewer than 2 answers were given or coverage < 30%
-
-"overall_evaluation": object with keys: final_score (number 0.0-10.0 — scale DOWN proportionally if coverage < 100%), verdict (one of: Needs Improvement, Average, Good, Excellent, Undetermined — use Undetermined if evaluation_status is insufficient_data), hire_readiness (one of: Not Ready, Intern Ready, Entry-Level Ready, Mid-Level Ready, Undetermined), confidence_level (one of: Low, Medium, High), communication_level (one of: Low, Medium, High), technical_depth (one of: Low, Medium, High)
-
-"skill_assessment": object with EXACTLY these 5 snake_case keys: {skills_desc}. Each value is: score (integer 1-10, use null if there is no evidence), notes (string with one sentence based only on what was said)
-
-"strengths": array of exactly 3 strings — specific strengths from the transcript (write "Insufficient data" if not enough answers)
-
-"weaknesses": array of exactly 3 strings — specific weaknesses from the transcript (write "Insufficient data" if not enough answers)
-
-"improvement_plan": object with keys: immediate_actions (array of 2 strings), short_term_goals (array of 2 strings), long_term_goals (array of 2 strings)
-
-"learning_recommendations": object with keys: focus_topics (array of 3 strings relevant to {state.role_title}), practice_methods (array of 3 strings)
-
-"confidence_feedback": object with keys: current_level (one of: Low, Medium, High), observed_issues (array of 2 strings), confidence_building_tips (array of 3 strings)
-
-"final_feedback": object with keys: summary (string 2-3 sentences based on actual answers), next_step (string one specific actionable step)
-
-CRITICAL RULES:
-1. Base ALL observations on what was actually said in the transcript — never invent facts.
-2. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}
-3. Speech has ASR errors — be fair and generous in scoring.
-4. If evaluation_status is insufficient_data, set verdict and hire_readiness to "Undetermined".
-5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/5 questions should NOT score 9/10.
-6. Return ONLY the JSON object. No markdown, no code fences, no commentary.
-7. Every JSON object closes with a curly brace. Every array closes with a square bracket."""
-
-    import groq as groq_sdk
+    # BUG-8 FIX: use top-level groq_sdk alias (never re-import inside function)
     try:
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
+        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)  # top-level groq_sdk
         resp   = await client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": prompt}],
@@ -956,12 +981,12 @@ class SimpleInterviewAgent(Agent):
         state.started_at_utc = _now()
         state.last_speech_at = time.monotonic()
 
-        # FIX 4: DB pool in the current event loop
-        state.pool = await make_pool()
+        # BUG-3 FIX: pool is now created in session_handler() before session.start()
+        # so it is guaranteed non-None here. We only create interview row.
         await db_create_interview(state)
         await db_log_phase(state, "greeting", "Session started")
 
-        # FIX 2: Generate questions if not already done (done in session_handler)
+        # Generate questions if not already done (already done in session_handler)
         if not state.questions:
             state.questions = await generate_questions(state.role_title, state.resume_text)
 
@@ -976,31 +1001,32 @@ class SimpleInterviewAgent(Agent):
         await self.session.generate_reply(
             instructions=(
                 f"Warmly greet {state.candidate_name} in one sentence. "
-                f"Tell them this is a 10-minute interview with {len(state.questions)} questions. "
+                f"Tell them this is a {INTERVIEW_DURATION_S // 60}-minute interview "
+                f"with {len(state.questions)} questions. "
                 f"Then ask this question exactly as written: '{q}'"
             )
         )
         logger.info(f"[Q1] Asked | interview_id={state.interview_id}")
 
-    # ── User turn handler ────────────────────────────────────────────────────────────
-    # ROOT CAUSE FIX (2026-02-25):
-    # LiveKit Agents 1.x uses on_user_TURN_COMPLETED, not on_user_speech_committed.
-    # Signature: (self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage)
-    # new_message.content is the FULL committed transcript for the user's turn.
-    # We save it immediately as the answer for the current question,
-    # then ask the next question ourselves via session.generate_reply().
-    async def on_user_turn_completed(
-        self,
-        turn_ctx: agents.llm.ChatContext,
-        new_message: agents.llm.ChatMessage,
-    ) -> None:
+    # ── Speech committed handler ─────────────────────────────────────────────
+    # BUG-1 FIX: on_user_turn_completed never fires when the agent uses
+    # generate_reply() exclusively (LiveKit Agents 1.x behaviour).
+    # on_user_speech_committed fires on EVERY committed STT segment,
+    # regardless of who generates the reply.
+    #
+    # BUG-2 FIX: we must call super() so LiveKit can reset its turn state.
+    # Without super(), the session hangs silently after the first answer.
+    async def on_user_speech_committed(self, msg: agents.llm.ChatMessage) -> None:
+        """Called by LiveKit every time a user speech segment is committed to STT."""
+        # Always call super first so LiveKit session clears its internal turn state.
+        await super().on_user_speech_committed(msg)  # BUG-2 FIX
+
         if self._state.ended:
             return
 
-        # Extract text from the message content
-        content = new_message.content
+        # Extract text from message content (may be str or list of content parts)
+        content = msg.content
         if isinstance(content, list):
-            # Content may be a list of content parts
             text = " ".join(
                 part if isinstance(part, str) else getattr(part, "text", "")
                 for part in content
@@ -1016,24 +1042,25 @@ class SimpleInterviewAgent(Agent):
 
         words = text.split()
         logger.info(
-            f"[TURN] Q{state.question_index+1} | "
+            f"[SPEECH] Q{state.question_index+1} | "
             f"{len(words)}w | '{text[:80]}'"
         )
 
-        # Buffer the committed turn text
+        # Buffer this segment
         state.answer_buffer.append(text)
 
-        # Immediately flush and advance to next question
+        # BUG-6 FIX: only flush if this question hasn't been flushed yet
         async with self._lock:
-            if not state.ended and state.answer_buffer:
+            if (
+                not state.ended
+                and state.answer_buffer
+                and state.flushed_for_q != state.question_index
+            ):
                 await self._flush_and_advance()
 
-        # DO NOT call super().on_user_turn_completed — we handle the reply
-        # ourselves inside _advance_question via session.generate_reply()
-
-    # ── Silence watcher (safety-net fallback only) ─────────────────────────────
-    # This catches the rare case where on_user_speech_committed didn't fire but
-    # the user clearly stopped speaking (e.g. last answer before timer).
+    # ── Silence watcher (safety-net fallback) ──────────────────────────────────
+    # Catches STT segments that arrive late or are never committed.
+    # BUG-6 FIX: checks flushed_for_q to avoid double-flushing.
     async def _silence_watcher(self) -> None:
         while not self._state.ended:
             await asyncio.sleep(2.0)
@@ -1043,24 +1070,34 @@ class SimpleInterviewAgent(Agent):
             silent_for   = time.monotonic() - state.last_speech_at
             buffer_words = sum(len(s.split()) for s in state.answer_buffer)
 
-            # Only flush here if the buffer has content AND silence is very long
-            # (Normal flow: on_user_speech_committed clears the buffer immediately)
-            if silent_for >= SILENCE_ADVANCE_S and buffer_words >= MIN_COMMIT_WORDS:
+            if (
+                silent_for >= SILENCE_ADVANCE_S
+                and buffer_words >= MIN_COMMIT_WORDS
+                and state.flushed_for_q != state.question_index  # BUG-6 FIX
+            ):
                 async with self._lock:
-                    if not state.ended and state.answer_buffer:
+                    if (
+                        not state.ended
+                        and state.answer_buffer
+                        and state.flushed_for_q != state.question_index  # double-check
+                    ):
                         logger.info(
-                            f"[SILENCE-FALLBACK] {silent_for:.1f}s silence → "
+                            f"[SILENCE-FALLBACK] {silent_for:.1f}s → "
                             f"flush Q{state.question_index+1} ({buffer_words}w)"
                         )
                         await self._flush_and_advance()
 
-    # ── Flush buffer → DB → next question ─────────────────────────────────────
+    # ── Flush buffer → DB → (maybe) next question ──────────────────────────────
     async def _flush_and_advance(self) -> None:
         state = self._state
         combined = re.sub(r"\s+", " ", " ".join(state.answer_buffer).strip())
         words    = combined.split()
 
-        # Clear buffer BEFORE any await (prevents double-commit)
+        # Mark this question as flushed BEFORE awaits so neither the silence
+        # watcher nor a concurrent speech event double-flushes it (BUG-6 FIX).
+        state.flushed_for_q = state.question_index
+
+        # Clear buffer BEFORE any await (prevents double-commit on re-entry)
         state.answer_buffer = []
 
         audio_path = await self._stop_recording()
@@ -1082,17 +1119,27 @@ class SimpleInterviewAgent(Agent):
                 f"[ANSWER] Q{q_num} committed | {len(words)}w | "
                 f"audio={'yes' if audio_path else 'transcript-only'}"
             )
+            # BUG-7 FIX: only advance to next question when we actually accepted an answer
+            await self._advance_question()
         else:
+            # BUG-7 FIX: answer too short — do NOT advance. Ask the candidate to elaborate.
             logger.warning(
                 f"[SKIP] Q{state.question_index+1} buffer too short "
-                f"({len(words)}w < {MIN_COMMIT_WORDS}) — discarded"
+                f"({len(words)}w < {MIN_COMMIT_WORDS}) — asking to elaborate"
             )
             await db_log_phase(
-                state, "answer_skipped",
-                f"Q{state.question_index+1}: only {len(words)} words"
+                state, "answer_too_short",
+                f"Q{state.question_index+1}: {len(words)}w — prompting to elaborate"
             )
-
-        await self._advance_question()
+            # Reset flush tracker so this question can be retried
+            state.flushed_for_q = state.question_index - 1
+            await self.session.generate_reply(
+                instructions=(
+                    "The candidate's answer was very brief. "
+                    "Politely ask them to elaborate or expand on their answer. "
+                    "Example: 'Could you tell me a bit more about that?'"
+                )
+            )
 
     # ── Advance to next question (or wrap up if all done) ─────────────────────
     async def _advance_question(self) -> None:
@@ -1197,8 +1244,10 @@ class SimpleInterviewAgent(Agent):
                         {"type": "evaluation", "data": evaluation},
                         ensure_ascii=False,
                     ).encode("utf-8")
+                    # BUG-10 FIX: LiveKit Python SDK 1.x uses kind=, not reliable=
                     await self._room.local_participant.publish_data(
-                        payload, reliable=True
+                        payload,
+                        kind=rtc.DataPacketKind.RELIABLE,
                     )
                     logger.info("[EVAL] Evaluation sent to browser via DataChannel")
                 except Exception as exc:
@@ -1283,10 +1332,23 @@ async def session_handler(ctx: JobContext) -> None:
     state.questions = await generate_questions(role_title, resume_text)
     logger.info(f"[QGEN] Using questions: {state.questions}")
 
+    # BUG-3 FIX: Create and validate DB pool BEFORE session.start().
+    # If PostgreSQL is down, we log clearly and disable DB (pool=None).
+    # The interview still runs; _safe_exec handles None pool gracefully (BUG-4 FIX).
+    try:
+        state.pool = await make_pool()
+    except Exception as pool_exc:
+        logger.error(
+            f"[DB] Could not connect to PostgreSQL: {pool_exc}\n"
+            "Interview will run WITHOUT database persistence."
+        )
+        state.pool = None
+
+    # BUG-8 FIX: use lk_groq alias (not the groq_sdk alias used for direct API calls)
     session = AgentSession[SessionState](
         stt=deepgram.STT(model="nova-3", language="en-US", smart_format=True),
-        llm=groq.LLM(model="llama-3.3-70b-versatile", temperature=0.3),
-        tts=deepgram.TTS(model="aura-2-thalia-en"),
+        llm=lk_groq.LLM(model="llama-3.3-70b-versatile", temperature=0.3),
+        tts=deepgram.TTS(model="aura-2-pluto-en"),
         vad=silero.VAD.load(),
         turn_detection=MultilingualModel(unlikely_threshold=EOU_THRESHOLD),
         userdata=state,
