@@ -1008,24 +1008,43 @@ class SimpleInterviewAgent(Agent):
         )
         logger.info(f"[Q1] Asked | interview_id={state.interview_id}")
 
-    # ── Speech committed handler ─────────────────────────────────────────────
-    # BUG-1 FIX: on_user_turn_completed never fires when the agent uses
-    # generate_reply() exclusively (LiveKit Agents 1.x behaviour).
-    # on_user_speech_committed fires on EVERY committed STT segment,
-    # regardless of who generates the reply.
-    #
-    # BUG-2 FIX: we must call super() so LiveKit can reset its turn state.
-    # Without super(), the session hangs silently after the first answer.
-    async def on_user_speech_committed(self, msg: agents.llm.ChatMessage) -> None:
-        """Called by LiveKit every time a user speech segment is committed to STT."""
-        # Always call super first so LiveKit session clears its internal turn state.
-        await super().on_user_speech_committed(msg)  # BUG-2 FIX
+        # ── Raw-transcript subscription ──────────────────────────────────────────────
+        # on_user_turn_completed only fires *after* EOU is confident enough.
+        # When EOU is slow (high speech rate, non-native speaker), the first
+        # hint that the candidate is speaking is the interim/final transcript
+        # stream.  We subscribe here so the silence-watcher buffer is populated
+        # even before the turn is formally committed.
+        @self.session.on("user_input_transcribed")
+        def _on_raw_transcript(ev) -> None:  # pragma: no cover
+            if self._state.ended:
+                return
+            transcript = (getattr(ev, "transcript", "") or "").strip()
+            if transcript and getattr(ev, "is_final", False):
+                self._state.answer_buffer.append(transcript)
+                self._state.last_speech_at = time.monotonic()
+                logger.debug(
+                    f"[STT-RAW] +{len(transcript.split())}w | "
+                    f"buf={sum(len(s.split()) for s in self._state.answer_buffer)}w total"
+                )
 
+    # ── User turn handler ─────────────────────────────────────────────────────────
+    # on_user_turn_completed is the correct hook when generate_reply() is used.
+    # Evidence: prior run captured 4/5 answers with this hook.
+    # on_user_speech_committed + super() triggered the default LLM pipeline
+    # which competed with our generate_reply() calls, causing
+    # "speech scheduling is paused" and 0 answers saved.
+    #
+    # We do NOT call super() — we manage every reply via generate_reply().
+    # Calling super() would queue a second LLM reply in parallel.
+    async def on_user_turn_completed(
+        self,
+        turn_ctx: agents.llm.ChatContext,
+        new_message: agents.llm.ChatMessage,
+    ) -> None:
         if self._state.ended:
             return
 
-        # Extract text from message content (may be str or list of content parts)
-        content = msg.content
+        content = new_message.content
         if isinstance(content, list):
             text = " ".join(
                 part if isinstance(part, str) else getattr(part, "text", "")
@@ -1040,22 +1059,17 @@ class SimpleInterviewAgent(Agent):
         state = self._state
         state.last_speech_at = time.monotonic()
 
-        words = text.split()
         logger.info(
-            f"[SPEECH] Q{state.question_index+1} | "
-            f"{len(words)}w | '{text[:80]}'"
+            f"[TURN] Q{state.question_index+1} | "
+            f"{len(text.split())}w | '{text[:80]}'"
         )
 
-        # Buffer this segment
-        state.answer_buffer.append(text)
-
-        # BUG-6 FIX: only flush if this question hasn't been flushed yet
+        # Replace any raw-transcript fragments with the authoritative committed text.
+        # The raw-transcript subscription may have already partially filled the buffer;
+        # the committed turn is the ground truth, so we replace, not append.
         async with self._lock:
-            if (
-                not state.ended
-                and state.answer_buffer
-                and state.flushed_for_q != state.question_index
-            ):
+            if not state.ended and state.flushed_for_q != state.question_index:
+                state.answer_buffer = [text]  # replace fragments with committed turn
                 await self._flush_and_advance()
 
     # ── Silence watcher (safety-net fallback) ──────────────────────────────────
