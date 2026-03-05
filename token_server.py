@@ -52,7 +52,7 @@ DISPATCH_DELAY_S = 3.0   # seconds to wait after token issued before dispatching
 # ── Imports ────────────────────────────────────────────────────────────────────
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 import uvicorn
 
 from livekit.api import AccessToken, VideoGrants, LiveKitAPI, CreateAgentDispatchRequest
@@ -124,7 +124,11 @@ async def root():
     """Serve the browser interview UI."""
     html = Path("interview.html")
     if html.exists():
-        return FileResponse(str(html), media_type="text/html")
+        # Read fresh on every request — FileResponse caches file size at open
+        # time, causing 'Response content longer than Content-Length' when the
+        # HTML file grows after server start.
+        content = html.read_bytes()
+        return HTMLResponse(content=content)
     return JSONResponse({"error": "interview.html not found"}, status_code=404)
 
 

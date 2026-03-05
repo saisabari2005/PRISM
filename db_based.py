@@ -1258,10 +1258,12 @@ class SimpleInterviewAgent(Agent):
                         {"type": "evaluation", "data": evaluation},
                         ensure_ascii=False,
                     ).encode("utf-8")
-                    # BUG-10 FIX: LiveKit Python SDK 1.x uses kind=, not reliable=
+                    # Use reliable=True (works in all LiveKit Python SDK versions).
+                    # kind=rtc.DataPacketKind.RELIABLE fails because the enum
+                    # value is 'KIND_RELIABLE' not 'RELIABLE' in this SDK.
                     await self._room.local_participant.publish_data(
                         payload,
-                        kind=rtc.DataPacketKind.RELIABLE,
+                        reliable=True,
                     )
                     logger.info("[EVAL] Evaluation sent to browser via DataChannel")
                 except Exception as exc:
