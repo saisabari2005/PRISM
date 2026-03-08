@@ -1632,7 +1632,10 @@
                 $id("timer-display").textContent = `${m}:${String(s).padStart(2, "0")}`;
                 $id("timer-chip").classList.toggle("warning", left <= 30);
                 setProgress((elapsed / INTERVIEW_DURATION_S) * 100, `Interview in progress`);
-                if (left <= 0) { clearInterval(timerInt); setProgress(100, "Time's up!"); }
+                // LOGIC-H4: at timer=0 show 95% + "Wrapping up" — agent still needs
+                // 4-8 s to deliver goodbye, score, and disconnect. Full 100% only fires
+                // in ParticipantDisconnected handler.
+                if (left <= 0) { clearInterval(timerInt); setProgress(95, "Wrapping up\u2026"); }
             }, 500);
         }
 
@@ -1641,6 +1644,12 @@
         // ════════════════════════════════════════════════════════════════════════════
 
         async function setupMicVisualizer(stream) {
+            // BUG-H5 FIX: close old AudioContext before creating a new one.
+            // Without this, reconnects accumulate competing AudioContexts → CPU spikes.
+            if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+            if (micSource) { try { micSource.disconnect(); } catch (_) { } micSource = null; }
+            if (audioCtx) { try { await audioCtx.close(); } catch (_) { } audioCtx = null; }
+
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             analyser = audioCtx.createAnalyser();
             analyser.fftSize = 64;
@@ -1847,55 +1856,71 @@
                 toast((p.name || "Agent") + " has joined the room", "success");
             });
 
-            // Data messages from agent (evaluation JSON + transcript messages)
+            // BUG-H4 FIX: DataReceived handles ONLY evaluation JSON.
+            // Transcript display is handled exclusively by TranscriptionReceived to
+            // avoid double-logging (LiveKit Agents 1.x sends both for every utterance).
             room.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
                 try {
                     const msg = JSON.parse(new TextDecoder().decode(payload));
-
-                    // ── Evaluation JSON sent at end of interview ─────────────
+                    // Evaluation JSON sent at end of interview
                     if (msg.type === "evaluation" && msg.data) {
                         renderEvaluation(msg.data);
-                        return;
                     }
-
-                    // ── Live transcript data messages ─────────────────────────
-                    if (msg.type === "transcript" && msg.text) {
-                        if (msg.role === "assistant") {
-                            // Flush any buffered user answer before agent speaks
-                            flushUserAnswerBuffer();
-                            appendTranscript("agent", msg.text);
-                            extractQuestion(msg.text);
-                        } else if (msg.role === "user") {
-                            appendTranscript("user", msg.text);
-                            userAnswerBuffer.push(msg.text);
-                        }
-                    }
+                    // All other message types (transcript, etc.) are intentionally ignored
+                    // here — TranscriptionReceived is the authoritative source.
                 } catch (_) { /* non-JSON data — ignore */ }
             });
 
-            // Transcriptions (LiveKit Agents 1.x)
+            // BUG-H2 FIX: participant.isAgent doesn't exist in LiveKit JS SDK 2.x.
+            // Use identity comparison instead: agent identity !== local participant identity.
+            // BUG-H3 FIX: Buffer ALL agent transcript segments; only call extractQuestion
+            // and flushUserAnswerBuffer once the agent's full turn is complete (detected
+            // by a 1.2 s debounce timer — agent segments arrive in rapid succession).
+            let agentTranscriptBuffer = [];
+            let agentTurnTimer = null;
+
+            function onAgentTurnComplete() {
+                agentTurnTimer = null;
+                const fullText = agentTranscriptBuffer.join(' ').trim();
+                agentTranscriptBuffer = [];
+                if (!fullText) return;
+                // UX-1: dismiss loading banner on first agent speech
+                if (!loadingDismissed) {
+                    loadingDismissed = true;
+                    $id('loading-banner').style.display = 'none';
+                }
+                // UX-2: hide thinking dots
+                $id('thinking-dots').classList.remove('on');
+                // Flush user answer BEFORE setting currentQuestion from this turn
+                flushUserAnswerBuffer();
+                // Update agent speaking state
+                lastAgentText = fullText;
+                $id('agent-status').textContent = 'Speaking\u2026';
+                $id('agent-bars').classList.remove('idle');
+                $id('agent-avatar').classList.add('speaking');
+                // Extract question from the FULL turn text (not a partial segment)
+                extractQuestion(fullText);
+            }
+
             room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
                 for (const seg of segments) {
                     if (!seg.final) continue;
-                    const isAgent = !participant || participant.isAgent;
+
+                    // BUG-H2: SDK 2.x has no .isAgent; compare identities instead
+                    const isAgent = participant &&
+                        participant.identity !== room.localParticipant.identity;
+
                     if (isAgent) {
-                        // UX-1: dismiss loading banner on first agent speech
-                        if (!loadingDismissed) {
-                            loadingDismissed = true;
-                            $id('loading-banner').style.display = 'none';
-                        }
-                        // UX-2: hide thinking dots, show speaking
-                        $id('thinking-dots').classList.remove('on');
-                        flushUserAnswerBuffer();
-                        appendTranscript('agent', seg.text);
-                        lastAgentText = seg.text;
-                        $id('agent-status').textContent = 'Speaking…';
-                        $id('agent-bars').classList.remove('idle');
-                        $id('agent-avatar').classList.add('speaking');
-                        extractQuestion(seg.text);
+                        // Buffer this segment; debounce the turn-complete callback
+                        appendTranscript('agent', seg.text);  // show immediately for UX
+                        agentTranscriptBuffer.push(seg.text);
+
+                        clearTimeout(agentTurnTimer);
+                        // 1200 ms without a new segment = agent turn is complete
+                        agentTurnTimer = setTimeout(onAgentTurnComplete, 1200);
                     } else {
                         // UX-2: show thinking dots after user finishes speaking
-                        $id('agent-status').textContent = 'Listening…';
+                        $id('agent-status').textContent = 'Listening\u2026';
                         $id('agent-bars').classList.add('idle');
                         $id('agent-avatar').classList.remove('speaking');
                         $id('thinking-dots').classList.add('on');
@@ -1928,24 +1953,25 @@
             });
             await room.localParticipant.publishTrack(micTrack);
 
-            // ── 7. Mute mic for 5 s during agent's opening greeting ───────────────
-            // The agent speaks immediately. AEC needs ~3-5 s to train on the output
-            // signal before it can cancel it from the mic input — muting during this
-            // window eliminates the howl/screech at the start of every interview.
-            micMuted = true;
-            $id("mic-btn").className = "mic-btn off";
-            $id("mic-label").textContent = "Muted";
-            await micTrack.mute();
-            toast("Interview starting — mic muted 5 s during agent greeting…", "info");
-
-            setTimeout(async () => {
-                if (!micTrack) return;
-                micMuted = false;
-                $id("mic-btn").className = "mic-btn on";
-                $id("mic-label").textContent = "Live";
-                try { await micTrack.unmute(); } catch (_) { }
-                toast("Microphone is now live — speak your answer!", "success");
-            }, 5000);
+            // ── 7. Mute mic during agent's opening greeting ───────────────────────
+            // LOGIC-H1 FIX: Only mute on the FIRST connect (answerCount === 0).
+            // On reconnects mid-interview, unmute immediately so the candidate
+            // isn't silenced while answering.
+            if (answerCount === 0) {
+                micMuted = true;
+                $id("mic-btn").className = "mic-btn off";
+                $id("mic-label").textContent = "Muted";
+                await micTrack.mute();
+                toast("Interview starting \u2014 mic muted 5 s during agent greeting\u2026", "info");
+                setTimeout(async () => {
+                    if (!micTrack) return;
+                    micMuted = false;
+                    $id("mic-btn").className = "mic-btn on";
+                    $id("mic-label").textContent = "Live";
+                    try { await micTrack.unmute(); } catch (_) { }
+                    toast("Microphone is now live \u2014 speak your answer!", "success");
+                }, 5000);
+            }
         }
 
 
@@ -1954,14 +1980,20 @@
         // ════════════════════════════════════════════════════════════════════════════
 
         function extractQuestion(agentText) {
+            // LOGIC-H2 FIX: pick the LONGEST question sentence, not the last.
+            // "Great answer! How do you handle X? Please share an example?" →
+            // extracts "How do you handle X?" (longest), not "Please share an example?"
             const sentences = agentText.match(/[^.!?]+[?]/g);
             if (sentences && sentences.length > 0) {
-                const q = sentences[sentences.length - 1].trim();
+                const q = sentences
+                    .map(s => s.trim())
+                    .reduce((a, b) => b.length > a.length ? b : a);
                 if (q.length > 15) {
                     currentQuestion = q;
-                    $id('q-display').textContent = q.length > 100 ? q.slice(0, 97) + '…' : q;
-                    // UX-3: log question in sidebar
-                    addQuestion(q);
+                    // LOGIC-H3 FIX: show full question — no 100-char truncation.
+                    // The q-display chip scrolls via CSS overflow.
+                    $id('q-display').textContent = q;
+                    addQuestion(q);  // UX-3: sidebar
                 }
             } else if (!currentQuestion) {
                 currentQuestion = agentText;
@@ -1996,7 +2028,24 @@
             toast("You have left the interview room.", "info");
         }
 
-        function restartInterview() {
+        async function restartInterview() {
+            // LOGIC-H5 FIX: fully disconnect before resetting. Without this,
+            // the old room object stays live and a second Start creates a second
+            // concurrent room connection alongside the first.
+            if (room) {
+                try {
+                    flushUserAnswerBuffer();
+                    clearInterval(timerInt);
+                    cancelAnimationFrame(animFrame); animFrame = null;
+                    cancelAnimationFrame(agentVolFrame); agentVolFrame = null;
+                    if (micTrack) { micTrack.stop(); micTrack = null; }
+                    if (micSource) { try { micSource.disconnect(); } catch (_) { } micSource = null; }
+                    if (audioCtx) { try { await audioCtx.close(); } catch (_) { } audioCtx = null; }
+                    if (agentAudioCtx) { try { await agentAudioCtx.close(); } catch (_) { } agentAudioCtx = null; agentAnalyser = null; }
+                    await room.disconnect();
+                    room = null;
+                } catch (e) { /* ignore disconnect errors on restart */ }
+            }
             $id('evaluation-card').style.display = 'none';
             $id('answers-card').style.display = 'none';
             $id('session-card').style.display = 'none';
@@ -2009,7 +2058,7 @@
             $id('q-sidebar').innerHTML = '';
             $id('q-sidebar').style.display = 'none';
             $id('q-sidebar-count').textContent = '0';
-            $id('q-sidebar-btn').textContent = '📋 Questions Asked: 0';
+            $id('q-sidebar-btn').textContent = '\ud83d\udccb Questions Asked: 0';
             loadingDismissed = false;
             evalReceived = false;
             isPaused = false; pauseOffset = 0;
