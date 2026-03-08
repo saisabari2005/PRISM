@@ -1451,6 +1451,7 @@
         let questionsLog = [];       // UX-3: list of questions asked
         let qSidebarOpen = false;    // UX-3
         let loadingDismissed = false;// UX-1
+        let evalReceived = false;    // UX-7: true once evaluation JSON has arrived
         let agentAudioCtx = null;    // UX-9
         let agentAnalyser = null;    // UX-9
         let agentVolFrame = null;    // UX-9
@@ -1775,9 +1776,13 @@
                     $id('q-display').textContent = 'All done! Your answers have been recorded.';
                     toast('Interview complete! Your answers have been saved.', 'success');
                     $id('answers-card').style.display = 'block';
-                    // UX-7: show evaluation pending skeleton
-                    $id('eval-pending').style.display = 'block';
-                    setTimeout(() => $id('eval-pending').scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+                    // UX-7: Guard — evaluation DataChannel message often arrives BEFORE
+                    // ParticipantDisconnected fires. If renderEvaluation() already ran,
+                    // evalReceived=true and we must NOT show the skeleton on top of it.
+                    if (!evalReceived) {
+                        $id('eval-pending').style.display = 'block';
+                        setTimeout(() => $id('eval-pending').scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+                    }
                 }
             });
 
@@ -2000,6 +2005,7 @@
             $id('q-sidebar-count').textContent = '0';
             $id('q-sidebar-btn').textContent = '📋 Questions Asked: 0';
             loadingDismissed = false;
+            evalReceived = false;
             isPaused = false; pauseOffset = 0;
             currentEvalData = null;
         }
@@ -2109,7 +2115,8 @@
 
         function renderEvaluation(ev) {
             currentEvalData = ev;                         // UX-10: store for copy
-            $id('eval-pending').style.display = 'none';  // UX-7: dismiss skeleton
+            evalReceived = true;                          // UX-7: mark eval as received
+            $id('eval-pending').style.display = 'none';  // UX-7: dismiss skeleton (if shown)
             const card = $id('evaluation-card');
             card.style.display = 'block';
             setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);

@@ -44,8 +44,9 @@ from dotenv import load_dotenv
 
 from livekit import agents, rtc
 from livekit.agents import AgentServer, AgentSession, Agent, JobContext
-from livekit.plugins import deepgram, groq as lk_groq, silero  # BUG-8 FIX: alias lk_groq to avoid shadowing
-from livekit.plugins.turn_detector.multilingual import MultilingualModel
+from livekit.plugins import deepgram, groq as lk_groq, silero  # BUG-8 FIX: alias lk_groq
+# NOTE: MultilingualModel removed — it times out on CPU-only machines.
+# Turn detection is handled entirely by VAD (silero) + our SILENCE_ADVANCE_S timer.
 
 # ══════════════════════════════════════════════════════════════════════════════
 # CONFIG
@@ -57,11 +58,11 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 240      # hard 10-minute wall-clock limit
+INTERVIEW_DURATION_S = 140      # hard 10-minute wall-clock limit
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
 SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
 MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
-EOU_THRESHOLD        = 0.15     # MultilingualModel unlikely_threshold
+EOU_THRESHOLD        = 0.15     # unused (MultilingualModel removed)
 
 # Env-var fallbacks (used when metadata from token_server is absent)
 _DEFAULT_CANDIDATE   = os.getenv("CANDIDATE_NAME",  "Candidate")
@@ -1361,12 +1362,14 @@ async def session_handler(ctx: JobContext) -> None:
         state.pool = None
 
     # BUG-8 FIX: use lk_groq alias (not the groq_sdk alias used for direct API calls)
+    # Turn detection: use VAD-only (no MultilingualModel) to avoid TimeoutError on CPU.
+    # The silero VAD handles end-of-speech detection; our SILENCE_ADVANCE_S timer
+    # in _silence_watcher provides the final answer-flush safety net.
     session = AgentSession[SessionState](
         stt=deepgram.STT(model="nova-3", language="en-US", smart_format=True),
         llm=lk_groq.LLM(model="llama-3.3-70b-versatile", temperature=0.3),
         tts=deepgram.TTS(model="aura-2-pluto-en"),
         vad=silero.VAD.load(),
-        turn_detection=MultilingualModel(unlikely_threshold=EOU_THRESHOLD),
         userdata=state,
     )
 
