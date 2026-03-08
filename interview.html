@@ -1425,8 +1425,9 @@
         // ════════════════════════════════════════════════════════════════════════════
         // CONSTANTS
         // ════════════════════════════════════════════════════════════════════════════
-        const INTERVIEW_DURATION_S = 600;  // must match Python value (10 minutes)
-        const ROOM_NAME = "interview-room";
+        const INTERVIEW_DURATION_S = 140;  // must match Python INTERVIEW_DURATION_S
+        // Room name is now generated server-side (unique per session — BUG-T2 fix).
+        // The room is embedded in the JWT; browser doesn't need a ROOM_NAME constant.
 
         // ════════════════════════════════════════════════════════════════════════════
         // STATE
@@ -1669,21 +1670,26 @@
             setBadge("Connecting…", "badge-idle");
             setProgress(10, "Requesting access token…");
 
-            // ── 1. Get token from our Python token server ─────────────────────────
+            // ── 1. Get token from our Python token server (POST — BUG-T4 fix) ──────
+            // POST keeps resume text out of URLs, server logs, and browser history.
+            // Room name is now generated server-side (BUG-T2 fix — unique per session).
             const identity = "candidate-" + Math.random().toString(36).slice(2, 7);
-            const params = new URLSearchParams({
-                room: ROOM_NAME,
-                identity,
-                name: candidate,
-                job_title: jobTitle,
-                resume_text: resumeText,
-                candidate,
-                interviewer: interviewerName,
-            });
 
             let tokenData;
             try {
-                const resp = await fetch(`${tokenServerUrl}?${params}`);
+                const baseUrl = tokenServerUrl.replace(/\/token$/, "") + "/token";
+                const resp = await fetch(baseUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        identity,
+                        name: candidate,
+                        job_title: jobTitle,
+                        resume_text: resumeText,
+                        candidate,
+                        interviewer: interviewerName,
+                    }),
+                });
                 if (!resp.ok) throw new Error(`Token server returned ${resp.status}`);
                 tokenData = await resp.json();
             } catch (e) {
@@ -1693,7 +1699,7 @@
                 throw e;
             }
 
-            const { token, livekit_url } = tokenData;
+            const { token, livekit_url, room: assignedRoom } = tokenData;
             setProgress(25, "Requesting microphone…");
 
             // ── 2. Get microphone (with full echo/noise cancellation) ────────────

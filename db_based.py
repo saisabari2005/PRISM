@@ -1315,8 +1315,11 @@ class SimpleInterviewAgent(Agent):
 # ══════════════════════════════════════════════════════════════════════════════
 server = AgentServer()
 
+# LOGIC-T3 FIX: read from .env — stays in sync with token_server.py's AGENT_NAME
+_AGENT_NAME = os.getenv("AGENT_NAME", "simple-interviewer")
 
-@server.rtc_session(agent_name="simple-interviewer")
+
+@server.rtc_session(agent_name=_AGENT_NAME)
 async def session_handler(ctx: JobContext) -> None:
     # ── FIX 1: Read metadata dispatched by token_server.py ───────────────────
     meta: dict = {}
