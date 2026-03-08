@@ -929,11 +929,119 @@
         .loading-banner {
             text-align: center;
             padding: 18px 0 10px;
-            margin-bottom: 4px;
             background: rgba(108, 99, 255, .06);
             border: 1px solid rgba(108, 99, 255, .15);
             border-radius: var(--radius-sm);
             margin-bottom: 14px
+        }
+
+        /* ── #1.4 Start-button sequential loading states ─────────────────────────── */
+        .btn-loading {
+            cursor: not-allowed;
+            opacity: .75;
+        }
+
+        /* ── #2.1 Countdown overlay ──────────────────────────────────────────────── */
+        #countdown-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .82);
+            backdrop-filter: blur(6px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        #countdown-overlay.on {
+            display: flex;
+        }
+
+        #countdown-num {
+            font-size: 6rem;
+            font-weight: 900;
+            color: var(--accent);
+            line-height: 1;
+            animation: cdPulse .9s ease infinite;
+        }
+
+        #countdown-label {
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, .8);
+            letter-spacing: .04em;
+        }
+
+        @keyframes cdPulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+
+            50% {
+                transform: scale(1.12);
+                opacity: .7;
+            }
+        }
+
+        /* ── #2.3 Question chip: bigger, full-width ──────────────────────────────── */
+        /* (overrides meta-row flex for the q-chip) */
+        .q-chip {
+            flex: 1 1 100%;
+            width: 100%;
+        }
+
+        .q-chip .label {
+            font-size: .72rem;
+        }
+
+        .q-chip .value {
+            font-size: 1.2rem !important;
+            line-height: 1.5;
+            overflow: visible !important;
+            white-space: normal !important;
+            max-height: none !important;
+        }
+
+        /* sub-label: Question N of 5 */
+        #q-subtitle {
+            font-size: .72rem;
+            color: var(--accent);
+            font-weight: 600;
+            margin-top: 2px;
+            letter-spacing: .02em;
+        }
+
+        /* ── #2.6 Progress dots ──────────────────────────────────────────────────── */
+        .q-dots {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .q-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--border);
+            transition: background .35s, transform .25s;
+        }
+
+        .q-dot.done {
+            background: var(--success);
+        }
+
+        .q-dot.active {
+            background: var(--accent);
+            transform: scale(1.3);
+        }
+
+        .q-dot.future {
+            background: var(--border);
         }
 
         .spin {
@@ -1178,6 +1286,13 @@
             <span class="badge badge-idle" id="status-badge">Not connected</span>
         </div>
 
+        <!-- #2.1 countdown overlay (shown before first question) -->
+        <div id="countdown-overlay">
+            <div style="font-size:1.3rem; color:rgba(255,255,255,.7)">Interview starting in</div>
+            <div id="countdown-num">5</div>
+            <div id="countdown-label">Get ready…</div>
+        </div>
+
         <!-- ── Setup Card ─────────────────────────────────────────────────────── -->
         <div class="card" id="setup-card">
             <p class="card-title">Interview Setup</p>
@@ -1270,10 +1385,14 @@
                 <div id="q-sidebar"></div>
             </div>
 
-            <!-- meta row: question + timer -->
-            <div class="meta-row">
-                <div class="q-chip">
+            <!-- #2.6 Progress dots + #2.3 question chip enlarged -->
+            <div class="q-dots" id="q-dots"><!-- filled by JS --></div>
+
+            <!-- meta row: question (full-width) + timer below -->
+            <div class="meta-row" style="flex-wrap:wrap; gap:10px">
+                <div class="q-chip" style="flex:1 1 100%">
                     <div class="label">Current Question</div>
+                    <div id="q-subtitle" style="display:none"></div>
                     <div class="value" id="q-display">Connecting to agent…</div>
                 </div>
                 <div class="timer-chip" id="timer-chip">
@@ -1457,6 +1576,8 @@
         let agentAnalyser = null;    // UX-9
         let agentVolFrame = null;    // UX-9
         let currentEvalData = null;  // UX-10
+        let totalQuestions = 5;     // #2.6: updated from 'progress' DataChannel event
+        let answeredCount = 0;     // #2.6: current answered count
 
         // ── Answer buffering: accumulate user segments between agent turns ──────
         let userAnswerBuffer = [];  // raw user STT fragments accumulating
@@ -1490,6 +1611,77 @@
             $id("progress-fill").style.width = pct + "%";
             $id("progress-pct").textContent = Math.round(pct) + "%";
             if (label) $id("progress-text").textContent = label;
+        }
+
+        // #1.4: Sequential start-button loading states
+        function setStartBtnState(state) {
+            const btn = $id('start-btn');
+            const states = {
+                idle: { icon: '\ud83d\ude80', text: 'Start Interview', disabled: false },
+                requesting: { icon: '\u23f3', text: 'Requesting access\u2026', disabled: true },
+                connecting: { icon: '\ud83c\udfa4', text: 'Connecting\u2026', disabled: true },
+                generating: { icon: '\ud83e\udd16', text: 'Generating questions\u2026', disabled: true },
+            };
+            const s = states[state] || states.idle;
+            btn.disabled = s.disabled;
+            btn.innerHTML = `<span>${s.icon}</span> ${s.text}`;
+            btn.classList.toggle('btn-loading', s.disabled);
+        }
+
+        // #2.6: Build / update progress dots
+        function renderProgressDots(answered, total) {
+            answeredCount = answered;
+            totalQuestions = total;
+            const dotsEl = $id('q-dots');
+            if (!dotsEl) return;
+            dotsEl.innerHTML = '';
+            for (let i = 0; i < total; i++) {
+                const d = document.createElement('div');
+                d.className = 'q-dot ' + (i < answered ? 'done' : i === answered ? 'active' : 'future');
+                d.title = i < answered ? `Q${i + 1} answered` : `Q${i + 1}`;
+                dotsEl.appendChild(d);
+            }
+            // update subtitle
+            const sub = $id('q-subtitle');
+            if (sub) {
+                sub.style.display = 'block';
+                sub.textContent = `Question ${Math.min(answered + 1, total)} of ${total}`;
+            }
+        }
+
+        // #5.1: Play a 440Hz beep (sound-check tone)
+        function playBeep(durationMs = 500) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.frequency.value = 440;
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationMs / 1000);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + durationMs / 1000);
+                setTimeout(() => ctx.close(), durationMs + 200);
+            } catch (e) { /* beep failed — non-critical */ }
+        }
+
+        // #2.1: Start countdown overlay (seconds → 0, then hide)
+        function startCountdown(seconds) {
+            const overlay = $id('countdown-overlay');
+            const num = $id('countdown-num');
+            const label = $id('countdown-label');
+            overlay.classList.add('on');
+            num.textContent = seconds;
+            label.textContent = 'Get ready\u2026';
+            const tick = setInterval(() => {
+                seconds--;
+                num.textContent = seconds;
+                if (seconds <= 0) {
+                    clearInterval(tick);
+                    label.textContent = 'Here we go!';
+                    setTimeout(() => overlay.classList.remove('on'), 700);
+                }
+            }, 1000);
         }
 
         // UX-6: resume char counter
@@ -1856,19 +2048,38 @@
                 toast((p.name || "Agent") + " has joined the room", "success");
             });
 
-            // BUG-H4 FIX: DataReceived handles ONLY evaluation JSON.
-            // Transcript display is handled exclusively by TranscriptionReceived to
-            // avoid double-logging (LiveKit Agents 1.x sends both for every utterance).
+            // BUG-H4 FIX: DataReceived handles ONLY evaluation JSON + new control msgs.
             room.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
                 try {
                     const msg = JSON.parse(new TextDecoder().decode(payload));
+
                     // Evaluation JSON sent at end of interview
-                    if (msg.type === "evaluation" && msg.data) {
+                    if (msg.type === 'evaluation' && msg.data) {
                         renderEvaluation(msg.data);
                     }
-                    // All other message types (transcript, etc.) are intentionally ignored
-                    // here — TranscriptionReceived is the authoritative source.
-                } catch (_) { /* non-JSON data — ignore */ }
+
+                    // #2.1 Countdown before first question
+                    if (msg.type === 'countdown' && msg.seconds) {
+                        startCountdown(msg.seconds);
+                    }
+
+                    // #2.6 Progress update  {type:'progress', answered:N, total:5}
+                    if (msg.type === 'progress') {
+                        renderProgressDots(msg.answered, msg.total);
+                    }
+
+                    // #5.1 Sound-check beep request from agent
+                    if (msg.type === 'beep') {
+                        playBeep(msg.duration_ms || 500);
+                    }
+
+                    // #5.7 Compiling / dead-air bridge
+                    if (msg.type === 'compiling') {
+                        toast('\ud83d\udcca Compiling your responses\u2026', 'info');
+                        $id('agent-status').textContent = 'Compiling results\u2026';
+                    }
+
+                } catch (_) { /* non-JSON data \u2014 ignore */ }
             });
 
             // BUG-H2 FIX: participant.isAgent doesn't exist in LiveKit JS SDK 2.x.
@@ -2104,7 +2315,8 @@
                 return;
             }
 
-            $id('start-btn').disabled = true;
+            // #1.4: Sequential start-btn states
+            setStartBtnState('requesting');
             $id('setup-card').style.display = 'none';
             $id('session-card').style.display = 'block';
 
@@ -2112,7 +2324,7 @@
             firstMsg = true; answerCount = 0; micMuted = false; interviewCompleted = false;
             userAnswerBuffer = []; currentQuestion = '';
             questionsLog = []; qSidebarOpen = false; loadingDismissed = false;
-            isPaused = false; pauseOffset = 0; currentEvalData = null;
+            isPaused = false; pauseOffset = 0; currentEvalData = null; answeredCount = 0;
             $id('evaluation-card').style.display = 'none';
             $id('eval-pending').style.display = 'none';
             $id('loading-banner').style.display = 'block'; // UX-1: show loading
@@ -2120,27 +2332,31 @@
             $id('q-sidebar').innerHTML = '';
             $id('q-sidebar').style.display = 'none';
             $id('q-sidebar-count').textContent = '0';
-            $id('q-sidebar-btn').textContent = '📋 Questions Asked: 0';
-            transcriptEl.innerHTML = '<span class="placeholder">Agent will begin speaking shortly…</span>';
+            $id('q-sidebar-btn').textContent = '\ud83d\udccb Questions Asked: 0';
+            transcriptEl.innerHTML = '<span class="placeholder">Agent will begin speaking shortly\u2026</span>';
             $id('answer-list').innerHTML = '<p style="color:var(--muted);font-size:.88rem">No answers captured yet.</p>';
             $id('answers-card').style.display = 'none';
             $id('answer-count').textContent = '0';
             $id('agent-name').textContent = interviewerName;
-            $id('agent-status').textContent = 'Connecting…';
-            $id('q-display').textContent = 'Generating questions for ' + jobTitle + '…';
+            $id('agent-status').textContent = 'Connecting\u2026';
+            $id('q-display').textContent = 'Generating questions for ' + jobTitle + '\u2026';
+            $id('q-subtitle').style.display = 'none';
+            $id('q-dots').innerHTML = '';
             $id('timer-display').textContent = '2:00';
             $id('mic-btn').className = 'mic-btn on';
             $id('mic-label').textContent = 'Live';
-            $id('pause-btn').textContent = '⏸ Pause';
+            $id('pause-btn').textContent = '\u23f8 Pause';
             $id('pause-btn').classList.remove('resumed');
 
             try {
+                setStartBtnState('connecting');   // #1.4
                 await connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName);
+                setStartBtnState('generating');   // #1.4: room up, agent generating Qs
             } catch (err) {
-                console.error("[CONNECT ERROR]", err);
-                $id("session-card").style.display = "none";
-                $id("setup-card").style.display = "block";
-                $id("start-btn").disabled = false;
+                console.error('[CONNECT ERROR]', err);
+                $id('session-card').style.display = 'none';
+                $id('setup-card').style.display = 'block';
+                setStartBtnState('idle');  // #1.4: reset button
             }
         });
 

@@ -262,6 +262,14 @@ def _audio_path(interview_id: str, q_index: int) -> Path:
     return dir_ / f"q{q_index + 1}_{ts}.wav"
 
 
+async def _publish_dc(room: rtc.Room, payload: dict) -> None:
+    """Fire-and-forget DataChannel message to all browser participants."""
+    try:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        await room.local_participant.publish_data(data, reliable=True)
+    except Exception as exc:
+        logger.debug(f"[DC] publish failed ({payload.get('type','?')}): {exc}")
+
 # ══════════════════════════════════════════════════════════════════════════════
 # AUDIO RECORDER  (best-effort — skipped gracefully if no WebRTC track)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -991,9 +999,33 @@ class SimpleInterviewAgent(Agent):
         if not state.questions:
             state.questions = await generate_questions(state.role_title, state.resume_text)
 
+        total_qs = len(state.questions)
+
         # Start background tasks
         asyncio.create_task(self._timer())
         asyncio.create_task(self._silence_watcher())
+
+        # #5.1: Sound-check — play beep, wait 3 s, then greet + ask Q1
+        # Keeps mic muted naturally during the 3 s wait, trains AEC,
+        # and confirms audio is working for the candidate.
+        logger.info("[SOUND-CHECK] Triggering beep + 3s audio check")
+        await _publish_dc(self._room, {"type": "beep", "duration_ms": 500})
+        await asyncio.sleep(0.6)   # let the beep play
+        await self.session.generate_reply(
+            instructions="Say exactly this: 'Let's do a quick sound check. Please say something after the beep.'"
+        )
+        await asyncio.sleep(3.5)   # candidate has time to say something; AEC trains
+        await self.session.generate_reply(
+            instructions="Say exactly this one sentence: 'Great, audio sounds good — let’s begin your interview.'"
+        )
+        await asyncio.sleep(1.0)   # brief breath before first question
+
+        # #2.1: Countdown overlay before Q1
+        await _publish_dc(self._room, {"type": "countdown", "seconds": 5})
+        await asyncio.sleep(5.5)   # let countdown finish
+
+        # #2.6: Initial progress dots (0 answered)
+        await _publish_dc(self._room, {"type": "progress", "answered": 0, "total": total_qs})
 
         # Start Q1 recording (best-effort)
         await self._start_recording()
@@ -1003,7 +1035,7 @@ class SimpleInterviewAgent(Agent):
             instructions=(
                 f"Warmly greet {state.candidate_name} in one sentence. "
                 f"Tell them this is a {INTERVIEW_DURATION_S // 60}-minute interview "
-                f"with {len(state.questions)} questions. "
+                f"with {total_qs} questions. "
                 f"Then ask this question exactly as written: '{q}'"
             )
         )
@@ -1160,21 +1192,30 @@ class SimpleInterviewAgent(Agent):
     async def _advance_question(self) -> None:
         state    = self._state
         next_idx = state.question_index + 1
+        total_qs = len(state.questions)
 
-        if next_idx >= len(state.questions) or state.ended:
+        if next_idx >= total_qs or state.ended:
             logger.info("[FLOW] All questions answered or interview ended.")
             await db_log_phase(state, "all_questions_done")
+            # #5.7: eliminate dead air — immediately bridge before scoring
+            await _publish_dc(self._room, {"type": "compiling"})
             await self.session.generate_reply(
                 instructions=(
-                    "All questions have been answered. Thank the candidate warmly "
-                    "in one sentence and tell them the interview is complete."
+                    "Say exactly this one sentence: "
+                    "'Thank you — I have everything I need. "
+                    "Just a moment while I compile your responses.'"
                 )
             )
+            # #2.6: mark all answered
+            await _publish_dc(self._room, {"type": "progress", "answered": total_qs, "total": total_qs})
             asyncio.create_task(self._finalize())
             return
 
         state.question_index  = next_idx
         state.last_speech_at  = time.monotonic()
+
+        # #2.6: send updated progress dot state
+        await _publish_dc(self._room, {"type": "progress", "answered": next_idx, "total": total_qs})
 
         await self._start_recording()
 
@@ -1230,7 +1271,17 @@ class SimpleInterviewAgent(Agent):
 
         logger.info(f"[TIMER] Collected {len(state.answers)} answers.")
 
-        # Say goodbye
+        # #5.7: eliminate dead air before scoring — immediately bridge
+        await _publish_dc(self._room, {"type": "compiling"})
+        # Say goodbye immediately (no more dead silence for 3-5s)
+        await self.session.generate_reply(
+            instructions=(
+                "Say exactly this one sentence: "
+                "'Thank you — I have everything I need. "
+                "Just a moment while I compile your responses.'"
+            )
+        )
+        await asyncio.sleep(1.0)  # brief pause before goodbye
         await self.session.generate_reply(
             instructions=(
                 "The 10-minute interview is now complete. "
