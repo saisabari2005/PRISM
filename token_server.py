@@ -86,6 +86,19 @@ class TokenRequest(BaseModel):
     # room is intentionally NOT a client field — BUG-T2: server always generates it
 
 
+# ── FastAPI app ────────────────────────────────────────────────────────────────
+
+app = FastAPI(title="LiveKit Interview Token Server", docs_url=None, redoc_url=None)
+
+# Updated CORS to support React Dev server on :5173 and others
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins  = ["http://localhost:5173", "http://127.0.0.1:5173", "*"],
+    allow_methods  = ["*"],
+    allow_headers  = ["*"],
+)
+
+
 # ── Resume Extraction ─────────────────────────────────────────────────────────
 
 def extract_text_from_pdf(stream: io.BytesIO) -> str:
@@ -217,17 +230,7 @@ async def _dispatch_agent(room: str, meta: str) -> None:
     )
 
 
-# ── FastAPI app ────────────────────────────────────────────────────────────────
-
-app = FastAPI(title="LiveKit Interview Token Server", docs_url=None, redoc_url=None)
-
-# Updated CORS to support React Dev server on :5173 and others
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins  = ["http://localhost:5173", "http://127.0.0.1:5173", "*"],
-    allow_methods  = ["*"],
-    allow_headers  = ["*"],
-)
+# ── Routes & Endpoints ─────────────────────────────────────────────────────────
 
 
 @app.get("/")
