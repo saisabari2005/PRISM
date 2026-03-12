@@ -77,6 +77,8 @@ class TokenRequest(BaseModel):
     resume_text:  str = ""          # safe in POST body — not in logs / history
     candidate:    str = ""
     interviewer:  str = "Lakshmi"
+    duration:     str = "10min"      # NEW
+    difficulty:   str = "intermediate" # NEW
     # room is intentionally NOT a client field — BUG-T2: server always generates it
 
 
@@ -158,24 +160,51 @@ async def _dispatch_agent(room: str, meta: str) -> None:
 
 app = FastAPI(title="LiveKit Interview Token Server", docs_url=None, redoc_url=None)
 
+# Updated CORS to support React Dev server on :5173 and others
 app.add_middleware(
     CORSMiddleware,
-    allow_origins  = ["*"],
-    allow_methods  = ["GET", "POST", "OPTIONS"],
+    allow_origins  = ["http://localhost:5173", "http://127.0.0.1:5173", "*"],
+    allow_methods  = ["*"],
     allow_headers  = ["*"],
 )
 
 
 @app.get("/")
 async def root():
-    """Serve the browser interview UI."""
-    html = Path("interview.html")
-    if html.exists():
-        # Read fresh on every request — FileResponse caches file size at open
-        # time, causing 'Response content longer than Content-Length' when the
-        # HTML file grows after server start.
-        content = html.read_bytes()
-        return HTMLResponse(content=content)
+    """Information page for the Interview Agent."""
+    return HTMLResponse(content=f"""
+    <html>
+        <head>
+            <title>Interview Agent Server</title>
+            <style>
+                body {{ font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; background: #0f172a; color: white; margin: 0; }}
+                .card {{ background: #1e293b; padding: 40px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 500px; text-align: center; }}
+                h1 {{ color: #38bdf8; margin-top: 0; }}
+                p {{ color: #94a3b8; line-height: 1.6; }}
+                .btn {{ display: inline-block; background: #38bdf8; color: #0f172a; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: bold; margin-top: 20px; }}
+                code {{ background: #334155; padding: 2px 6px; border-radius: 4px; color: #e2e8f0; }}
+            </style>
+        </head>
+        <body>
+            <div class="card">
+                <h1>🎙 Interview Agent API</h1>
+                <p>The Python backend is running successfully at <code>port 7880</code>.</p>
+                <p>To access the modern React interface, please open your development server:</p>
+                <a href="http://localhost:5173" class="btn">🚀 Open React App (Port 5173)</a>
+                <p style="font-size: 0.8rem; margin-top: 24px;">Legacy UI is still available at <code>/legacy</code> if needed.</p>
+            </div>
+        </body>
+    </html>
+    """)
+
+
+@app.get("/legacy")
+async def legacy_ui():
+    """Serve the legacy browser interview UI."""
+    html_path = Path("interview.html")
+    if html_path.exists():
+        content = html_path.read_text(encoding="utf-8")
+        return HTMLResponse(content=content, headers={"Content-Length": str(len(content.encode("utf-8")))})
     return JSONResponse({"error": "interview.html not found"}, status_code=404)
 
 
@@ -215,17 +244,30 @@ async def post_token(req: TokenRequest, background_tasks: BackgroundTasks):
     room = f"interview-{uuid.uuid4().hex[:12]}"
 
     candidate_name = (req.candidate or req.name).strip() or "Candidate"
+    
+    # LOGGING-FIX: check what we actually got from browser
+    logger.info(f"[TOKEN] Raw request duration: '{req.duration}' | difficulty: '{req.difficulty}'")
 
     # Truncate resume at 3 000 chars so the metadata JSON stays small
     truncated_resume = req.resume_text[:3000]
 
+    # PHASE 2: STEP 8 - Read and validate new params
+    VALID_DURATIONS = {"3min", "5min", "10min", "15min"}
+    VALID_DIFFICULTIES = {"beginner", "intermediate", "advanced"}
+
+    duration = req.duration if req.duration in VALID_DURATIONS else "10min"
+    difficulty = req.difficulty if req.difficulty in VALID_DIFFICULTIES else "intermediate"
+
     # Build metadata that the agent reads from ctx.job.metadata
-    meta = json.dumps({
+    meta_dict = {
         "job_title":   req.job_title,
         "resume_text": truncated_resume,
         "candidate":   candidate_name,
         "interviewer": req.interviewer,
-    }, ensure_ascii=False)
+        "duration":    duration,
+        "difficulty":  difficulty,
+    }
+    meta = json.dumps(meta_dict, ensure_ascii=False)
 
     # LOGIC-T1 FIX: JWT carries NO metadata (no participant-visible data leak)
     token = _make_token(
@@ -234,9 +276,10 @@ async def post_token(req: TokenRequest, background_tasks: BackgroundTasks):
         name     = candidate_name,
     )
     logger.info(
-        f"[TOKEN] Issued | room={room} | identity={req.identity} | "
-        f"candidate={candidate_name} | role={req.job_title}"
+        f"[TOKEN] Issued | room={room} | candidate={candidate_name} | role={req.job_title} | "
+        f"final_duration={duration} | final_difficulty={difficulty}"
     )
+    logger.debug(f"[DISPATCH] Full metadata being sent: {meta}")
 
     # BUG-T1 FIX: BackgroundTasks — survives across ASGI lifecycle; no dropped tasks.
     # BUG-T3 FIX: _dispatch_agent now retries up to 5× instead of single fixed delay.

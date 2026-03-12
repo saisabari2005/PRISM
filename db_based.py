@@ -28,6 +28,7 @@ import json
 import logging
 import math
 import os
+import random
 import re
 import time
 import uuid
@@ -58,11 +59,32 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-INTERVIEW_DURATION_S = 140      # hard 10-minute wall-clock limit
+# INTERVIEW_DURATION_S = 720      # REMOVED: now dynamic based on duration config
 TTS_DRAIN_S          = 4.0      # let goodbye TTS finish before disconnecting
-SILENCE_ADVANCE_S    = 8.0      # flush answer after N seconds of silence
-MIN_COMMIT_WORDS     = 4        # ignore buffers with fewer words than this
+# SILENCE_ADVANCE_S    = 8.0      # REMOVED: now dynamic
+# MIN_COMMIT_WORDS     = 4        # REMOVED: now dynamic
 EOU_THRESHOLD        = 0.15     # unused (MultilingualModel removed)
+
+# PHASE 3: STEP 10 - Updated Config Lookup Tables
+QUESTION_COUNT = {
+    "10min": 8,
+    "15min": 10
+}
+
+SILENCE_THRESHOLD = {
+    "10min": 5.0,
+    "15min": 5.0
+}
+
+MIN_ANSWER_WORDS = {
+    "10min": 12,
+    "15min": 15
+}
+
+INTERVIEW_SECONDS = {
+    "10min": 600,
+    "15min": 900
+}
 
 # Env-var fallbacks (used when metadata from token_server is absent)
 _DEFAULT_CANDIDATE   = os.getenv("CANDIDATE_NAME",  "Candidate")
@@ -84,13 +106,52 @@ _DONE_PHRASES = re.compile(
     re.IGNORECASE,
 )
 
-# ── Generic fallback questions (used if Groq question-gen fails) ──────────────
+# #5.3: varied acknowledgements (randomly chosen per question transition)
+_ACKNOWLEDGEMENTS = [
+    "Thank you for sharing that.",
+    "Appreciated — let's keep going.",
+    "Got it, great context.",
+    "Thanks, that's helpful.",
+    "Noted — moving on.",
+    "Good, I've captured that.",
+    "Interesting perspective — thank you.",
+    "Understood, let's continue.",
+    "Thanks for elaborating.",
+    "Perfect, let's move to the next one.",
+]
+
+# #5.6: freeze detection thresholds (seconds of silence AFTER the question TTS finishes)
+FREEZE_GENTLE_S  = 25  # "Take your time…" — only after a genuinely long silence
+FREEZE_SKIP_S    = 40  # "You can say 'skip'…"
+FREEZE_ADVANCE_S = 60  # auto-advance, log no_response
+
+# ── PHASE 3: STEP 17 - Hire Readiness Labels ──────────────────────────────────
+HIRE_LABELS = {
+    "beginner": ["Not Ready", "Growth Trainee", "Intern Ready", "Entry-Level Ready"],
+    "intermediate": ["Needs Training", "Junior Ready", "Mid-Level Ready", "Strong Mid-Level"],
+    "advanced": ["Not Senior Yet", "Senior Ready", "Lead Material", "Principal/Architect"]
+}
+
+def get_hire_label(difficulty: str, score: float) -> str:
+    """Map a score to a difficulty-appropriate label."""
+    labels = HIRE_LABELS.get(difficulty, HIRE_LABELS["intermediate"])
+    if score < 4.0: return labels[0]
+    if score < 6.5: return labels[1]
+    if score < 8.5: return labels[2]
+    return labels[3]
+
+# ── Generic fallback questions (expanded to 10 for longer durations) ──────────
 _FALLBACK_QUESTIONS = [
     "Can you start by telling me a bit about yourself and your technical background?",
     "What is a recent project you are proud of, and what was your specific role in it?",
     "How do you handle a situation where you strongly disagree with a technical decision your team made?",
     "What does good code quality mean to you, and how do you ensure it in practice?",
     "Where do you see yourself growing technically in the next two years?",
+    "Tell me about a time you had to learn a complex new technology quickly. How did you approach it?",
+    "How do you prioritize your tasks when you have multiple tight deadlines?",
+    "What is your approach to debugging a difficult issue in a production environment?",
+    "Can you describe a situation where you had to explain a technical concept to a non-technical stakeholder?",
+    "What motivates you to perform your best at work, and how do you contribute to a positive team culture?"
 ]
 
 
@@ -98,56 +159,91 @@ _FALLBACK_QUESTIONS = [
 # QUESTION GENERATION  (Groq LLM at session start)
 # ══════════════════════════════════════════════════════════════════════════════
 
-async def generate_questions(job_title: str, resume_text: str) -> list[str]:
+async def generate_questions(job_title: str, resume_text: str, difficulty: str, duration_type: str) -> list[str]:
     """
-    Generate 5 interview questions tailored to the job and (optionally) resume.
-    Uses the groq Python SDK directly with asyncio.to_thread so it doesn't block.
-    Falls back to _FALLBACK_QUESTIONS on any error.
+    Generate interview questions tailored to the job, resume, and difficulty level.
     """
+    question_count = QUESTION_COUNT.get(duration_type, 5)
+    
     if not GROQ_API_KEY:
         logger.warning("[QGEN] No GROQ_API_KEY — using fallback questions.")
-        return list(_FALLBACK_QUESTIONS)
+        return list(_FALLBACK_QUESTIONS)[:question_count]
+
+    # Question Flows (Followed strictly)
+    flows = {
+        "3min": "Q1: Brief professional background intro, Q2: Basic concept about the role, Q3: Simple technical scenario.",
+        "5min": "Q1: Professional intro, Q2: Fundamental role concept, Q3: Practical technical question, Q4: Simple situational scenario.",
+        "10min": "Q1: Background intro, Q2: Fundamental concept, Q3-Q5: Core technical depth, Q6-Q7: Applied situational scenarios, Q8: Project/experience discussion.",
+        "15min": "Q1: Background intro, Q2: Fundamental concept, Q3-Q6: Deep technical exploration, Q7-Q8: Complex scenario problems, Q9-Q10: Detailed project architecture discussion."
+    }
+    flow_instruction = flows.get(duration_type, "Mixed technical and behavioral questions")
 
     resume_section = (
-        f"\nCandidate resume:\n{resume_text.strip()[:3000]}"
+        f"\nCandidate resume keywords/summary:\n{resume_text.strip()[:3000]}"
         if resume_text and resume_text.strip()
         else "\n(No resume provided — generate general questions for the role.)"
     )
 
+    # Difficulty rules
+    difficulty_rules = {
+        "beginner": (
+            "- Ask foundational, definitional questions.\n"
+            "- No system design. Simple language.\n"
+            "- Format: 'What is X?', 'How does Y work?'"
+        ),
+        "intermediate": (
+            "- Ask applied, practical questions.\n"
+            "- Include scenario-based debugging.\n"
+            "- Expect specific examples from their experience."
+        ),
+        "advanced": (
+            "- Ask architectural and system design questions.\n"
+            "- Focus on trade-offs, scaling, and high-level reasoning.\n"
+            "- Expect depth and maturity."
+        )
+    }[difficulty]
+
+    # Build an example JSON array for the prompt to ensure parsing works
+    json_example = '{"questions": ["Question 1?", "Question 2?", "Question 3?"]}'
+
     prompt = (
-        f"You are a senior technical interviewer. "
-        f"Generate exactly 5 interview questions for a {job_title} position."
-        f"{resume_section}\n\n"
-        "Requirements:\n"
-        "- Questions must be open-ended and voice-friendly (no code on whiteboard).\n"
-        "- Mix: 1 intro/background, 2 technical-depth, 1 behavioural, 1 situational.\n"
-        "- If a resume is provided, make at least 2 questions specific to it.\n"
-        "- Each question must be a single sentence ending with '?'.\n"
-        "- Return ONLY a JSON object: {\"questions\": [\"...\", \"...\", \"...\", \"...\", \"...\"]}\n"
-        "- No extra text, no markdown."
+        f"You are a senior technical recruiter. Carefully analyze the {job_title} role and the provided resume keywords.\n"
+        f"Generate exactly {question_count} interview questions.\n"
+        f"Target Session: {duration_type} | Target Difficulty: {difficulty.upper()}\n\n"
+        f"TOPICAL FLOW (MANDATORY):\n{flow_instruction}\n\n"
+        f"DIFFICULTY CONTROLS:\n{difficulty_rules}\n\n"
+        f"CANDIDATE CONTEXT:\n{resume_section}\n\n"
+        "STRICT REQUIREMENTS:\n"
+        f"- You MUST generate exactly {question_count} questions.\n"
+        "- Tailor EVERY question to the specific skills found in the resume or the job title.\n"
+        "- Avoid generic questions; use keywords like specific languages, frameworks, or tools mentioned.\n"
+        "- Each question must be a single, natural-sounding sentence ending with '?'.\n"
+        f"- Format the output as a valid JSON object: {json_example}\n"
+        "- No markdown, no pre-text, no post-text."
     )
 
-    # BUG-8 FIX: groq_sdk already imported at top-level — no local import needed
     try:
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)  # top-level groq_sdk
+        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
         resp   = await client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=600,
-            temperature=0.4,
+            max_tokens=1000,
+            temperature=0.6,
             response_format={"type": "json_object"},
         )
         raw  = resp.choices[0].message.content.strip()
         data = json.loads(raw)
         qs   = [str(q).strip() for q in data.get("questions", []) if str(q).strip()]
-        if len(qs) >= 3:
-            logger.info(f"[QGEN] Generated {len(qs)} questions for '{job_title}'")
-            return qs[:5]
-        logger.warning(f"[QGEN] Only {len(qs)} questions returned — using fallback.")
+        
+        # Validation: ensure we have enough questions
+        if len(qs) >= (question_count // 2 + 1):
+            logger.info(f"[QGEN] Generated {len(qs)} questions for '{job_title}' ({duration_type}/{difficulty})")
+            return qs[:question_count]
+        logger.warning(f"[QGEN] Only {len(qs)} questions returned for {question_count} requested — using fallback.")
     except Exception as exc:
         logger.error(f"[QGEN] Failed: {exc} — using fallback questions.")
 
-    return list(_FALLBACK_QUESTIONS)
+    return list(_FALLBACK_QUESTIONS)[:question_count]
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -171,7 +267,9 @@ CREATE TABLE IF NOT EXISTS interviews (
     recommendation   TEXT,
     report_json_path TEXT,
     report_md_path   TEXT,
-    created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+    created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    duration         TEXT          DEFAULT '10min',      -- NEW
+    difficulty       TEXT          DEFAULT 'intermediate' -- NEW
 );
 
 CREATE TABLE IF NOT EXISTS answers (
@@ -217,7 +315,9 @@ async def make_pool() -> asyncpg.Pool:
     )
     async with pool.acquire() as conn:
         await conn.execute(_SCHEMA_SQL)
-    logger.info(f"[DB] Pool ready → {POSTGRES_DSN}")
+    # FIX 10: Redact password from logs
+    safe_dsn = re.sub(r":([^@]+)@", ":***@", POSTGRES_DSN or "")
+    logger.info(f"[DB] Pool ready → {safe_dsn}")
     return pool
 
 
@@ -289,7 +389,8 @@ class AnswerAudioRecorder:
         self._stop_event.set()
         if self._task:
             try:
-                await asyncio.wait_for(self._task, timeout=3.0)
+                # LATENCY-FIX: Reduce recorder stop timeout from 3s to 1s.
+                await asyncio.wait_for(self._task, timeout=1.0)
             except (asyncio.TimeoutError, asyncio.CancelledError):
                 pass
         if self._frames:
@@ -360,6 +461,19 @@ class SessionState:
     company_name:   str   = _DEFAULT_COMPANY
     interviewer:    str   = _DEFAULT_INTERVIEWER
     resume_text:    str   = ""
+    duration:       str   = "10min"         # "3min" | "5min" | "10min" | "15min"
+    difficulty:     str   = "intermediate"  # "beginner" | "intermediate" | "advanced"
+
+    # derived runtime values
+    duration_s:          int   = 600
+    total_questions_req: int   = 5
+    silence_advance_s:    float = 12.0
+    min_answer_words:     int   = 15
+
+    # Per-session FREEZE thresholds (scaled dynamically in session_handler)
+    freeze_gentle_s:  float = 25.0   # seconds of silence before gentle nudge
+    freeze_skip_s:    float = 40.0   # seconds before skip suggestion
+    freeze_advance_s: float = 60.0   # seconds before auto-advance
 
     questions:       list[str]        = field(default_factory=list)
     question_index:  int              = 0
@@ -367,11 +481,20 @@ class SessionState:
     # answer_buffer accumulates raw STT fragments; flushed as ONE answer per question
     answer_buffer:   list[str]        = field(default_factory=list)
     last_speech_at:  float            = 0.0
+    # Driven by user_input_transcribed event (the ONLY reliable mechanism in Agents 1.4.4)
+    user_currently_speaking: bool     = False
+    # Set to True while the agent is generating or speaking a question/nudge.
+    # Silence watcher MUST NOT fire while this is True.
+    agent_generating: bool            = False
+    # FIX 4: reliable flag for llm_node intercept — avoids fragile string search
+    manual_reply_active: bool         = False
 
-    # BUG-6 FIX: track which question index has already been flushed
-    # so that on_user_speech_committed and _silence_watcher can't
-    # both flush the same question (race condition).
+    # Race condition protection
     flushed_for_q:   int              = -1
+    is_counting_down: bool            = True  # Ignore user turns during startup/beep
+    entered:          bool            = False # Prevent duplicate on_enter runs
+    greeting_sent:    bool            = False
+    q_asked_at:       float           = 0.0
 
     answers:         list[AnswerRecord] = field(default_factory=list)
     started_at:      float            = 0.0
@@ -393,14 +516,16 @@ async def db_create_interview(state: SessionState) -> None:
         """
         INSERT INTO interviews
             (interview_id, candidate_name, role_title, company_name,
-             started_at, status, duration_limit_s, total_questions)
-        VALUES ($1,$2,$3,$4,$5,'in_progress',$6,$7)
+             started_at, status, duration_limit_s, total_questions,
+             duration, difficulty)
+        VALUES ($1,$2,$3,$4,$5,'in_progress',$6,$7,$8,$9)
         """,
         state.interview_id, state.candidate_name, state.role_title,
-        state.company_name, _now_dt(), INTERVIEW_DURATION_S, len(state.questions),
+        state.company_name, _now_dt(), state.duration_s, len(state.questions),
+        state.duration, state.difficulty,
         interview_id=state.interview_id, context="interviews_insert",
     )
-    logger.info(f"[DB] Interview row created | id={state.interview_id}")
+    logger.info(f"[DB] Interview row created | id={state.interview_id} | {state.duration}/{state.difficulty}")
 
 
 async def db_save_answer(state: SessionState, record: AnswerRecord) -> None:
@@ -753,7 +878,7 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
         "role_title":     state.role_title,
         "started_at":     state.started_at_utc,
         "ended_at":       state.ended_at_utc,
-        "duration_s":     INTERVIEW_DURATION_S,
+        "duration_s":     state.duration_s,
         "total_answers":  len(scored),
         "answers_scored": num_ans,
         "coverage_ratio": round(coverage_ratio, 2),
@@ -851,6 +976,31 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         )
     )
 
+    # PHASE 3: STEP 16 - Difficulty-specific Rubrics
+    rubric = {
+        "beginner": (
+            "SCORING RUBRIC (BEGINNER LEVEL):\n"
+            "- 1.0-4.0: Struggles with basic definitions or syntax.\n"
+            "- 5.0-7.0: Understands 'how' things work but lacks practical 'why'.\n"
+            "- 8.0-10.0: Strong foundational knowledge, ready for entry-level tasks."
+        ),
+        "intermediate": (
+            "SCORING RUBRIC (INTERMEDIATE LEVEL):\n"
+            "- 1.0-4.0: Technical gaps in core tools or lack of specific project examples.\n"
+            "- 5.0-7.5: Good practical knowledge, can solve problems but maybe not architectural ones.\n"
+            "- 8.0-10.0: Excellent depth, strong problem-solving and debugging experience."
+        ),
+        "advanced": (
+            "SCORING RUBRIC (ADVANCED LEVEL):\n"
+            "- 1.0-5.0: Fails to discuss trade-offs, architecture, or scaling correctly.\n"
+            "- 6.0-8.0: Solid senior profile; understands system design but might miss edge cases.\n"
+            "- 9.0-10.0: Expert level; deep trade-off reasoning, high architectural maturity."
+        )
+    }[state.difficulty]
+
+    # PHASE 3: STEP 17 - Contextual hire labels
+    allowed_hire_labels = ", ".join(HIRE_LABELS[state.difficulty] + ["Undetermined"])
+
     # BUG-5 FIX: Build prompt with string concatenation to avoid f-string brace
     # conflicts. The JSON field descriptions contain { } which Python's f-string
     # tries to interpolate, causing KeyError or malformed prompts.
@@ -859,11 +1009,12 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         "You are a senior technical interviewer. Evaluate the following interview "
         "and return a single valid JSON object.\n\n"
         "INTERVIEW DETAILS:\n"
-        f"- Role: {state.role_title}\n"
+        f"- Role: {state.role_title} | Difficulty: {state.difficulty.upper()}\n"
         f"- Candidate: {state.candidate_name}\n"
         f"- Interview ID: {state.interview_id}\n"
         f"- Total questions: {num_q} | Answered: {num_a} | Coverage: {coverage_pct}\n"
-        f"- Duration: {INTERVIEW_DURATION_S // 60} minutes | Timestamp: {now}\n"
+        f"- Duration: {state.duration_s // 60} minutes | Timestamp: {now}\n"
+        f"{rubric}\n"
         + (gating_note + "\n" if gating_note else "")
         + "\nFULL TRANSCRIPT:\n"
         f"{qa_block}\n\n"
@@ -871,8 +1022,9 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         '"interview_metadata": object with keys: '
         f'interview_id (string "{state.interview_id}"), '
         f'candidate_role (string "{state.role_title}"), '
+        f'interviewer_difficulty (string "{state.difficulty}"), '
         "experience_level (one of: Fresher, Junior, Mid, Senior — infer from the transcript), "
-        f"interview_duration_minutes (integer {INTERVIEW_DURATION_S // 60}), "
+        f"interview_duration_minutes (integer {state.duration_s // 60}), "
         f"total_questions (integer {num_q}), answered_questions (integer {num_a}), "
         f'coverage_percentage (string "{coverage_pct}"), '
         f'evaluation_timestamp (string "{now}")\n\n'
@@ -882,7 +1034,7 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         "final_score (number 0.0-10.0 — scale DOWN proportionally if coverage < 100%), "
         "verdict (one of: Needs Improvement, Average, Good, Excellent, Undetermined — "
         "use Undetermined if evaluation_status is insufficient_data), "
-        "hire_readiness (one of: Not Ready, Intern Ready, Entry-Level Ready, Mid-Level Ready, Undetermined), "
+        f"hire_readiness (one of: {allowed_hire_labels}), "
         "confidence_level (one of: Low, Medium, High), "
         "communication_level (one of: Low, Medium, High), "
         "technical_depth (one of: Low, Medium, High)\n\n"
@@ -906,7 +1058,7 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         f"2. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}\n"
         "3. Speech has ASR errors — be fair and generous in scoring.\n"
         '4. If evaluation_status is insufficient_data, set verdict and hire_readiness to "Undetermined".\n'
-        "5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/5 questions should NOT score 9/10.\n"
+        "5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/10 questions should NOT score 9/10.\n"
         "6. Return ONLY the JSON object. No markdown, no code fences, no commentary.\n"
         "7. Every JSON object closes with a curly brace. Every array closes with a square bracket."
     )
@@ -949,6 +1101,16 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
             f"exp={exp_level} | weighted={weighted} | "
             f"status={data['evaluation_status']} | coverage={coverage_pct}"
         )
+        # Final pass: reinforce hire label correctness based on score
+        if data.get("overall_evaluation"):
+            score = data["overall_evaluation"].get("final_score", 0)
+            data["overall_evaluation"]["hire_readiness_label"] = get_hire_label(state.difficulty, score)
+
+        # FIX: Include individual answers for the frontend Answer Review section
+        data["individual_answers"] = [
+            {"question": a.question, "answer": a.asr_text, "score": a.score}
+            for a in state.answers
+        ]
         return data
     except Exception as exc:
         logger.error(f"[EVAL] Generation failed: {exc}")
@@ -959,6 +1121,9 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
 # AGENT
 # ══════════════════════════════════════════════════════════════════════════════
 
+
+
+
 class SimpleInterviewAgent(Agent):
 
     def __init__(self, state: SessionState, room: rtc.Room) -> None:
@@ -966,6 +1131,7 @@ class SimpleInterviewAgent(Agent):
         self._room     = room
         self._lock     = asyncio.Lock()
         self._recorder: Optional[AnswerAudioRecorder] = None
+        self._finalize_task: Optional[asyncio.Task] = None  # FIX 5: prevent GC
 
         super().__init__(
             instructions=(
@@ -983,98 +1149,182 @@ class SimpleInterviewAgent(Agent):
             allow_interruptions=True,
         )
 
+    # ─────────────────────────────────────────────────────────────────────────
+    # INTERNAL: guarded say() that sets agent_generating around TTS
+    # ─────────────────────────────────────────────────────────────────────────
+    async def _say(
+        self,
+        text: str,
+        *,
+        allow_interruptions: bool = False,
+        reset_timers: bool = False,
+    ) -> None:
+        """
+        Guarded TTS wrapper.
+        - Sets agent_generating=True around every say() call so the silence
+          watcher ignores this period entirely.
+        """
+        state = self._state
+        state.agent_generating = True
+        try:
+            await self.session.say(text, allow_interruptions=allow_interruptions)
+            # Give the TTS a moment to drain the buffer
+            await asyncio.sleep(0.5)
+        finally:
+            state.agent_generating = False
+            if reset_timers:
+                _t = time.monotonic()
+                state.last_speech_at = _t
+                state.q_asked_at     = _t
+
+    # ── Master LLM Override (FIX 4 — clean flag-based intercept) ─────────────
+    # We exclusively manage interview flow via manual say calls.
+    # We do not want the LLM to auto-reply to user turns.
+    def llm_node(self, chat_ctx, tools, model_settings):
+        # Always block LLM auto-replies because we use _say for all agent speech
+        async def _empty_gen():
+            if False: yield ""
+        return _empty_gen()
+
     # ── Entry ──────────────────────────────────────────────────────────────────
     async def on_enter(self) -> None:
         state = self._state
+        if state.entered: return
+        state.entered = True
         state.started_at     = time.monotonic()
-        state.started_at_utc = _now()
-        state.last_speech_at = time.monotonic()
 
-        # BUG-3 FIX: pool is now created in session_handler() before session.start()
-        # so it is guaranteed non-None here. We only create interview row.
+        # NEW: initialize DB entry here (before backup question generation)
         await db_create_interview(state)
         await db_log_phase(state, "greeting", "Session started")
 
-        # Generate questions if not already done (already done in session_handler)
+        # Ensure correct questions if not already generated
         if not state.questions:
-            state.questions = await generate_questions(state.role_title, state.resume_text)
-
+            state.questions = await generate_questions(
+                state.role_title, state.resume_text, state.difficulty, state.duration
+            )
         total_qs = len(state.questions)
 
-        # Start background tasks
-        asyncio.create_task(self._timer())
-        asyncio.create_task(self._silence_watcher())
+        # Sound-check logic
+        logger.info("[SOUND-CHECK] Triggering beep + audio check")
+        
+        # Room stability check: wait for local participant to be available.
+        # This prevents "local participant not found" errors during start-up speech.
+        logger.info("[SOUND-CHECK] Waiting for local participant...")
+        for i in range(20):
+            try:
+                if self._room.local_participant: 
+                    logger.info(f"[SOUND-CHECK] Local participant found on attempt {i+1}")
+                    break
+            except Exception:
+                pass
+            await asyncio.sleep(0.25)
+        
+        # Give a small 1s buffer for things to settle after connection
+        await asyncio.sleep(1.0)
 
-        # #5.1: Sound-check — play beep, wait 3 s, then greet + ask Q1
-        # Keeps mic muted naturally during the 3 s wait, trains AEC,
-        # and confirms audio is working for the candidate.
-        logger.info("[SOUND-CHECK] Triggering beep + 3s audio check")
-        await _publish_dc(self._room, {"type": "beep", "duration_ms": 500})
-        await asyncio.sleep(0.6)   # let the beep play
-        await self.session.generate_reply(
-            instructions="Say exactly this: 'Let's do a quick sound check. Please say something after the beep.'"
-        )
-        await asyncio.sleep(3.5)   # candidate has time to say something; AEC trains
-        await self.session.generate_reply(
-            instructions="Say exactly this one sentence: 'Great, audio sounds good — let’s begin your interview.'"
-        )
-        await asyncio.sleep(1.0)   # brief breath before first question
+        # Beep for sound-check
+        try:
+            await _publish_dc(self._room, {"type": "beep", "duration_ms": 500})
+            await asyncio.sleep(0.6)
+        except Exception as e:
+            logger.warning(f"[SOUND-CHECK] DC beep failed (likely not connected yet): {e}")
+        
+        # Reset silence timer before first speech
+        state.last_speech_at = time.monotonic()
 
-        # #2.1: Countdown overlay before Q1
+        await self._say(
+            "Let's do a quick sound check. Please say something after the beep.", 
+            reset_timers=True
+        )
+        
+        await asyncio.sleep(3.5)
+        await self._say(
+            "Great, audio sounds good — let’s begin your interview.", 
+            reset_timers=True
+        )
+        await asyncio.sleep(1.0)
+
+        # Countdown overlay
         await _publish_dc(self._room, {"type": "countdown", "seconds": 5})
-        await asyncio.sleep(5.5)   # let countdown finish
+        await asyncio.sleep(5.5)
+        
+        # CRITICAL FIX: reset timers AFTER countdown before the user starts speaking
+        state.is_counting_down = False 
+        state.last_speech_at   = time.monotonic()
+        state.q_asked_at       = time.monotonic()
 
-        # #2.6: Initial progress dots (0 answered)
+        # Start background tasks ONLY after countdown
+        asyncio.create_task(self._timer())
+        # Added a 15s stability delay before silence watcher starts checking for real
+        async def _delayed_watcher():
+            await asyncio.sleep(15.0)
+            await self._silence_watcher()
+        asyncio.create_task(_delayed_watcher())
+
+        # FIX 1: Subscribe to user_input_transcribed — the ONLY hook that fires
+        # during active speech in LiveKit Agents 1.4.4. on_user_started_speaking
+        # does NOT exist in 1.4.4 and was silently ignored (never called).
+        # This keeps last_speech_at fresh so the silence watcher never fires mid-answer.
+        @self.session.on("user_input_transcribed")
+        def _on_raw_transcript(ev) -> None:
+            if self._state.ended or self._state.is_counting_down:
+                return
+            transcript = (getattr(ev, "transcript", "") or "").strip()
+            if transcript:
+                self._state.last_speech_at = time.monotonic()
+                self._state.user_currently_speaking = True
+                logger.debug(f"[STT-RAW] speech detected, last_speech_at updated")
+
+        # Give progress update to frontend (SYNC INITIAL UI)
+        await _publish_dc(self._room, {
+            "type": "session_config",
+            "duration": state.duration,
+            "difficulty": state.difficulty,
+            "total_questions": total_qs,
+            "interview_seconds": state.duration_s
+        })
         await _publish_dc(self._room, {"type": "progress", "answered": 0, "total": total_qs})
 
         # Start Q1 recording (best-effort)
         await self._start_recording()
 
         q = state.questions[0]
-        await self.session.generate_reply(
-            instructions=(
-                f"Warmly greet {state.candidate_name} in one sentence. "
-                f"Tell them this is a {INTERVIEW_DURATION_S // 60}-minute interview "
-                f"with {total_qs} questions. "
-                f"Then ask this question exactly as written: '{q}'"
-            )
+        state.last_speech_at   = time.monotonic()
+        state.agent_generating = True
+        state.greeting_sent    = True
+        greeting = (
+            f"Hello {state.candidate_name}, welcome to your interview. "
+            f"This will be a {state.duration_s // 60}-minute session with {total_qs} questions. "
+            f"Let's begin. {q}"
         )
-        logger.info(f"[Q1] Asked | interview_id={state.interview_id}")
+        await self._say(greeting, reset_timers=True)
+        logger.info(f"[Q1] Asked | id={state.interview_id}")
 
-        # ── Raw-transcript subscription ──────────────────────────────────────────────
-        # on_user_turn_completed only fires *after* EOU is confident enough.
-        # When EOU is slow (high speech rate, non-native speaker), the first
-        # hint that the candidate is speaking is the interim/final transcript
-        # stream.  We subscribe here so the silence-watcher buffer is populated
-        # even before the turn is formally committed.
-        @self.session.on("user_input_transcribed")
-        def _on_raw_transcript(ev) -> None:  # pragma: no cover
-            if self._state.ended:
-                return
-            transcript = (getattr(ev, "transcript", "") or "").strip()
-            if transcript and getattr(ev, "is_final", False):
-                self._state.answer_buffer.append(transcript)
-                self._state.last_speech_at = time.monotonic()
-                logger.debug(
-                    f"[STT-RAW] +{len(transcript.split())}w | "
-                    f"buf={sum(len(s.split()) for s in self._state.answer_buffer)}w total"
-                )
+        # Removed _on_raw_transcript as we now rely on native VAD min_silence_duration
 
-    # ── User turn handler ─────────────────────────────────────────────────────────
-    # on_user_turn_completed is the correct hook when generate_reply() is used.
-    # Evidence: prior run captured 4/5 answers with this hook.
-    # on_user_speech_committed + super() triggered the default LLM pipeline
-    # which competed with our generate_reply() calls, causing
-    # "speech scheduling is paused" and 0 answers saved.
-    #
-    # We do NOT call super() — we manage every reply via generate_reply().
-    # Calling super() would queue a second LLM reply in parallel.
+    # ── FIX 8: Removed on_user_started_speaking / on_user_stopped_speaking ──────
+    # These methods do NOT exist in LiveKit Agents 1.4.4 — they are 2.x API only.
+    # They were silently ignored (never called), so user_currently_speaking was
+    # always False and last_speech_at was never updated during speech.
+    # FIX 1 (user_input_transcribed event) now correctly drives both.
+
+    # ── User turn handler ───────────────────────────────────────────────────────
     async def on_user_turn_completed(
         self,
         turn_ctx: agents.llm.ChatContext,
         new_message: agents.llm.ChatMessage,
     ) -> None:
-        if self._state.ended:
+        state = self._state
+        
+        # Guard: don't process if agent is generating/speaking or interview ended
+        if state.ended or state.is_counting_down or state.agent_generating:
+            return
+
+        # Min-time guard: wait at least 8 seconds after asking before accepting any turn.
+        # This prevents the candidate's first filler words from being counted as a full answer
+        # if they spoke immediately over the TTS.
+        if time.monotonic() - state.q_asked_at < 8.0:
+            logger.debug(f"[TURN] Ignored (too soon after q_asked_at): {time.monotonic() - state.q_asked_at:.1f}s")
             return
 
         content = new_message.content
@@ -1089,67 +1339,139 @@ class SimpleInterviewAgent(Agent):
         if not text:
             return
 
-        state = self._state
         state.last_speech_at = time.monotonic()
-
+        
         logger.info(
             f"[TURN] Q{state.question_index+1} | "
             f"{len(text.split())}w | '{text[:80]}'"
         )
 
-        # Replace any raw-transcript fragments with the authoritative committed text.
-        # The raw-transcript subscription may have already partially filled the buffer;
-        # the committed turn is the ground truth, so we replace, not append.
         async with self._lock:
-            if not state.ended and state.flushed_for_q != state.question_index:
-                state.answer_buffer = [text]  # replace fragments with committed turn
-                await self._flush_and_advance()
+            if not state.ended:
+                state.answer_buffer.append(text)
+                
+                # Keyword detection: check if student explicitly signaled they're done
+                tail = " ".join(text.lower().split()[-6:])
+                is_skip_explicit = _DONE_PHRASES.search(text) is not None
+                
+                if is_skip_explicit or any(kw in tail for kw in ["i'm done", "im done", "next question"]):
+                     # Only allow keyword advance if it's been at least 8s since Q was asked
+                     if time.monotonic() - state.q_asked_at >= 8.0:
+                         logger.info(f"[DONE-SIGNAL] Q{state.question_index+1} — student said done keyword")
+                         await self._flush_and_advance()
 
     # ── Silence watcher (safety-net fallback) ──────────────────────────────────
-    # Catches STT segments that arrive late or are never committed.
-    # BUG-6 FIX: checks flushed_for_q to avoid double-flushing.
     async def _silence_watcher(self) -> None:
+        # Track which nudge stage we've delivered per question
+        freeze_stage: dict = {}  # q_idx -> max stage delivered (0/1/2)
+
         while not self._state.ended:
             await asyncio.sleep(2.0)
             state = self._state
             if state.ended:
                 break
+
+            # CRITICAL: If agent is generating or speaking, block silence watcher entirely
+            if state.agent_generating:
+                continue
+
+            # If user is actively speaking (handled by user_input_transcribed), skip
+            if state.user_currently_speaking:
+                state.last_speech_at = time.monotonic()
+                
+                # Reset the flag so it only stays true if transcription events keep firing
+                # (LiveKit 1.4.4 doesn't fire stopped_speaking, so we clear it here manually
+                # and let the next on_raw_transcript set it to True again if they are still talking)
+                state.user_currently_speaking = False 
+                continue
+
             silent_for   = time.monotonic() - state.last_speech_at
+            held_for     = time.monotonic() - state.q_asked_at
             buffer_words = sum(len(s.split()) for s in state.answer_buffer)
+            q_idx        = state.question_index
+            stage        = freeze_stage.get(q_idx, 0)
 
-            if (
-                silent_for >= SILENCE_ADVANCE_S
-                and buffer_words >= MIN_COMMIT_WORDS
-                and state.flushed_for_q != state.question_index  # BUG-6 FIX
-            ):
-                async with self._lock:
-                    if (
-                        not state.ended
-                        and state.answer_buffer
-                        and state.flushed_for_q != state.question_index  # double-check
-                    ):
-                        logger.info(
-                            f"[SILENCE-FALLBACK] {silent_for:.1f}s → "
-                            f"flush Q{state.question_index+1} ({buffer_words}w)"
-                        )
-                        await self._flush_and_advance()
+            # Must wait at least 8s from when the question was asked before nudging
+            min_wait     = time.monotonic() - state.q_asked_at
+            if min_wait < 8.0:
+                continue
 
-    # ── Flush buffer → DB → (maybe) next question ──────────────────────────────
+            gentle_thresh  = state.freeze_gentle_s
+            skip_thresh    = state.freeze_skip_s
+            advance_thresh = state.freeze_advance_s
+
+            # Stage 0 → 1: gentle nudge — ONLY if no words in buffer at all
+            if stage < 1 and buffer_words == 0 and silent_for >= gentle_thresh:
+                if self._state.ended or self._state.session_closed: break
+                freeze_stage[q_idx] = 1
+                logger.info(f"[FREEZE-1] Q{q_idx+1} — {silent_for:.0f}s silence, gentle prompt")
+                try:
+                    await self._say("Take your time, there's no rush.")
+                    self._state.last_speech_at = time.monotonic()
+                except RuntimeError: break
+                continue
+
+            # Stage 1 → 2: suggest skip
+            if stage < 2 and buffer_words == 0 and silent_for >= skip_thresh:
+                if self._state.ended or self._state.session_closed: break
+                freeze_stage[q_idx] = 2
+                logger.info(f"[FREEZE-2] Q{q_idx+1} — {silent_for:.0f}s silence, suggest skip")
+                try:
+                    await self._say("If you'd like to skip this one, just say skip.")
+                    self._state.last_speech_at = time.monotonic()
+                except RuntimeError: break
+                continue
+
+            # Stage X → Advance: Either they blew past the max wait time (advance_thresh) with 0 words,
+            # OR they gave a valid answer (>min words) and then went silent for the gentle_thresh.
+            if held_for >= 15.0: # Minimum hold time before any advancement
+                should_advance = False
+                
+                # Case A: They answered fully, then stopped talking
+                if buffer_words >= state.min_answer_words and silent_for >= gentle_thresh:
+                    should_advance = True
+                
+                # Case B: They gave a partial/short answer, but have been silent for skip_thresh
+                elif 0 < buffer_words < state.min_answer_words and silent_for >= skip_thresh:
+                    should_advance = True
+                    
+                # Case C: They never answered at all (0 words) and hit the absolute max timeout
+                elif buffer_words == 0 and silent_for >= advance_thresh:
+                    should_advance = True
+
+                if should_advance:
+                    async with self._lock:
+                        if not state.ended and not state.agent_generating:
+                            logger.info(
+                                f"[SILENCE] {silent_for:.1f}s silent | Q{state.question_index+1} | "
+                                f"{buffer_words}w buffered → advancing"
+                            )
+                            # Only advance if we haven't already
+                            if state.flushed_for_q != q_idx:
+                                await self._flush_and_advance()
+
+
+    # ── FIX 3 (corrected): Flush buffer → DB → (maybe) next question ───────────
     async def _flush_and_advance(self) -> None:
         state = self._state
-        combined = re.sub(r"\s+", " ", " ".join(state.answer_buffer).strip())
-        words    = combined.split()
 
-        # Mark this question as flushed BEFORE awaits so neither the silence
-        # watcher nor a concurrent speech event double-flushes it (BUG-6 FIX).
-        state.flushed_for_q = state.question_index
-
-        # Clear buffer BEFORE any await (prevents double-commit on re-entry)
+        # Snapshot and clear the buffer before any await to prevent double-reads
+        buffer_snapshot  = state.answer_buffer.copy()
         state.answer_buffer = []
 
-        audio_path = await self._stop_recording()
+        combined = re.sub(r"\s+", " ", " ".join(buffer_snapshot).strip())
+        words    = combined.split()
 
-        if len(words) >= MIN_COMMIT_WORDS:
+        # Detect skipping intent
+        # LATENCY-FIX: Track time for each step to diagnose 15-20s hangs
+        t_start = time.monotonic()
+        
+        # 1. Stop Recording
+        audio_path = await self._stop_recording()
+        t_stop_rec = time.monotonic()
+        logger.info(f"[LATENCY] stop_recording took {t_stop_rec - t_start:.2f}s")
+
+        if len(words) >= state.min_answer_words or is_skip:
             q_num  = state.question_index + 1
             record = AnswerRecord(
                 interview_id = state.interview_id,
@@ -1162,31 +1484,46 @@ class SimpleInterviewAgent(Agent):
             )
             state.answers.append(record)
             await db_save_answer(state, record)
+            t_db_save = time.monotonic()
+            logger.info(f"[LATENCY] db_save_answer took {t_db_save - t_stop_rec:.2f}s")
+
             logger.info(
                 f"[ANSWER] Q{q_num} committed | {len(words)}w | "
                 f"audio={'yes' if audio_path else 'transcript-only'}"
             )
-            # BUG-7 FIX: only advance to next question when we actually accepted an answer
+            
+            # #2.10: tell frontend to show "Answer N saved" toast
+            await _publish_dc(self._room, {"type": "answer_saved", "q_num": q_num})
+            # Also send the full Q&A to the browser for live display
+            await _publish_dc(self._room, {
+                "type": "answer_data",
+                "q_num": q_num,
+                "question": record.question,
+                "answer": record.asr_text,
+                "word_count": record.word_count,
+            })
             await self._advance_question()
         else:
-            # BUG-7 FIX: answer too short — do NOT advance. Ask the candidate to elaborate.
+            # Answer too short
+            # Put the buffer content back so the user can continue building their answer.
+            state.answer_buffer = buffer_snapshot
             logger.warning(
                 f"[SKIP] Q{state.question_index+1} buffer too short "
-                f"({len(words)}w < {MIN_COMMIT_WORDS}) — asking to elaborate"
+                f"({len(words)}w < {state.min_answer_words}) — asking to elaborate"
             )
+            state.last_speech_at = time.monotonic()
+
             await db_log_phase(
                 state, "answer_too_short",
                 f"Q{state.question_index+1}: {len(words)}w — prompting to elaborate"
             )
-            # Reset flush tracker so this question can be retried
-            state.flushed_for_q = state.question_index - 1
-            await self.session.generate_reply(
-                instructions=(
-                    "The candidate's answer was very brief. "
-                    "Politely ask them to elaborate or expand on their answer. "
-                    "Example: 'Could you tell me a bit more about that?'"
-                )
-            )
+            
+            try:
+                await self._say("Could you tell me a bit more about that?")
+            except Exception:
+                pass
+            # Reset again after the prompt is sent to ensure the candidate has time to hear and reply
+            state.last_speech_at = time.monotonic()
 
     # ── Advance to next question (or wrap up if all done) ─────────────────────
     async def _advance_question(self) -> None:
@@ -1199,46 +1536,59 @@ class SimpleInterviewAgent(Agent):
             await db_log_phase(state, "all_questions_done")
             # #5.7: eliminate dead air — immediately bridge before scoring
             await _publish_dc(self._room, {"type": "compiling"})
-            await self.session.generate_reply(
-                instructions=(
-                    "Say exactly this one sentence: "
-                    "'Thank you — I have everything I need. "
-                    "Just a moment while I compile your responses.'"
+            try:
+                await self._say(
+                    "Thank you \u2014 I have everything I need. "
+                    "Just a moment while I compile your responses."
                 )
-            )
+            except Exception:
+                pass
             # #2.6: mark all answered
             await _publish_dc(self._room, {"type": "progress", "answered": total_qs, "total": total_qs})
-            asyncio.create_task(self._finalize())
+            # FIX 5: Store reference to prevent GC
+            self._finalize_task = asyncio.create_task(self._finalize())
             return
 
         state.question_index  = next_idx
         state.last_speech_at  = time.monotonic()
+        state.agent_generating = True  # Block silence watcher during generation
 
         # #2.6: send updated progress dot state
         await _publish_dc(self._room, {"type": "progress", "answered": next_idx, "total": total_qs})
 
+        # 2. Start next recording
+        t_rec_start = time.monotonic()
         await self._start_recording()
+        t_rec_done = time.monotonic()
+        logger.info(f"[LATENCY] start_recording took {t_rec_done - t_rec_start:.2f}s")
 
         q = state.questions[next_idx]
         await db_log_phase(state, "question_asked", f"Q{next_idx+1}")
-        await self.session.generate_reply(
-            instructions=(
-                "Say 'Thank you.' then ask this next question exactly as written: "
-                f"'{q}'"
-            )
-        )
-        logger.info(f"[Q{next_idx+1}] Asked | interview_id={state.interview_id}")
+        ack = random.choice(_ACKNOWLEDGEMENTS)
+        
+        await asyncio.sleep(0.4)  # Brief natural pause before next question
+        
+        # 3. Ask Question (TTS)
+        t_tts_start = time.monotonic()
+        await self._say(f"{ack} {q}", reset_timers=True)
+        t_tts_done = time.monotonic()
+        logger.info(f"[LATENCY] TTS _say took {t_tts_done - t_tts_start:.2f}s")
+        
+        # Overall latency for this transition
+        logger.info(f"[LATENCY] Total transition to Q{next_idx+1} took {t_tts_done - t_rec_start:.2f}s")
+        # `_say` with `reset_timers=True` will set `q_asked_at` and `last_speech_at` appropriately.
+        logger.info(f"[Q{next_idx+1}] Asked | id={state.interview_id}")
 
     # ── Hard 2-minute timer ────────────────────────────────────────────────────
     async def _timer(self) -> None:
-        await asyncio.sleep(INTERVIEW_DURATION_S)
+        await asyncio.sleep(self._state.duration_s)
 
         state = self._state
         if state.ended:
             return
 
-        logger.info("[TIMER] 10 minutes up — ending interview.")
-        await db_log_phase(state, "timer_fired", "10-minute limit reached")
+        logger.info(f"[TIMER] {state.duration_s // 60} minutes up — ending interview.")
+        await db_log_phase(state, "timer_fired", f"{state.duration_s // 60}-minute limit reached")
 
         async with self._lock:
             if state.ended:
@@ -1253,7 +1603,7 @@ class SimpleInterviewAgent(Agent):
                 audio_path = await self._stop_recording()
                 state.answer_buffer = []
 
-                if len(words) >= MIN_COMMIT_WORDS:
+                if len(words) >= state.min_answer_words:
                     record = AnswerRecord(
                         interview_id = state.interview_id,
                         question_num = state.question_index + 1,
@@ -1273,25 +1623,16 @@ class SimpleInterviewAgent(Agent):
 
         # #5.7: eliminate dead air before scoring — immediately bridge
         await _publish_dc(self._room, {"type": "compiling"})
-        # Say goodbye immediately (no more dead silence for 3-5s)
-        await self.session.generate_reply(
-            instructions=(
-                "Say exactly this one sentence: "
-                "'Thank you — I have everything I need. "
-                "Just a moment while I compile your responses.'"
-            )
-        )
-        await asyncio.sleep(1.0)  # brief pause before goodbye
-        await self.session.generate_reply(
-            instructions=(
-                "The 10-minute interview is now complete. "
-                "Thank the candidate warmly in 1-2 sentences. "
-                "Tell them their responses will be evaluated and they will hear back soon. "
-                "Do NOT mention any scores."
-            )
+        await self._say("Thank you — I have everything I need. Just a moment while I compile your responses.")
+        await asyncio.sleep(1.0)
+        await self._say(
+            f"The {state.duration_s // 60}-minute interview is now complete. "
+            "Thank you very much for your time today. "
+            "Your responses will be evaluated and you will hear back from us soon. Goodbye!"
         )
 
-        asyncio.create_task(self._finalize())
+        # FIX 5: Store reference to prevent GC
+        self._finalize_task = asyncio.create_task(self._finalize())
 
     # ── Finalize → score → report → close ─────────────────────────────────────
     async def _finalize(self) -> None:
@@ -1323,8 +1664,10 @@ class SimpleInterviewAgent(Agent):
         except Exception as exc:
             logger.error(f"[FINALIZE] Error: {exc}")
 
-        # FIX 5: Let goodbye TTS finish, then HARD CLOSE the session
-        await asyncio.sleep(TTS_DRAIN_S)
+        # FIX 5: Send eval FIRST, wait for browser to receive and render it,
+        # THEN disconnect the session. A longer wait ensures the DataChannel
+        # message is fully received before the room closes.
+        await asyncio.sleep(3.0)  # Give browser time to receive & render eval
         logger.info("[SHUTDOWN] Disconnecting agent from room...")
         if state.session_closed:
             return
@@ -1372,9 +1715,15 @@ _AGENT_NAME = os.getenv("AGENT_NAME", "simple-interviewer")
 
 @server.rtc_session(agent_name=_AGENT_NAME)
 async def session_handler(ctx: JobContext) -> None:
-    # ── FIX 1: Read metadata dispatched by token_server.py ───────────────────
+    # DIAGNOSTIC: log all attributes of job to ensure we're reading metadata correctly
+    job_attrs = {a: str(getattr(ctx.job, a))[:100] for a in dir(ctx.job) if not a.startswith('_')}
+    logger.info(f"[JOB-DEBUG] Attributes: {json.dumps(job_attrs)}")
+
     meta: dict = {}
     raw_meta = getattr(ctx.job, "metadata", None) or ""
+    if not raw_meta and hasattr(ctx.job, "metadata"):
+        raw_meta = ctx.job.metadata
+    
     if raw_meta:
         try:
             meta = json.loads(raw_meta)
@@ -1385,6 +1734,11 @@ async def session_handler(ctx: JobContext) -> None:
     role_title     = meta.get("job_title", "").strip() or _DEFAULT_ROLE
     resume_text    = meta.get("resume_text", "").strip()
     interviewer    = meta.get("interviewer", "").strip() or _DEFAULT_INTERVIEWER
+    duration       = meta.get("duration", "10min")
+    difficulty     = meta.get("difficulty", "intermediate")
+
+    logger.info(f"[META] Raw metadata: {raw_meta}")
+    logger.info(f"[META] Parsed: duration={duration}, difficulty={difficulty}")
 
     state = SessionState(
         candidate_name = candidate_name,
@@ -1392,6 +1746,30 @@ async def session_handler(ctx: JobContext) -> None:
         company_name   = _DEFAULT_COMPANY,
         interviewer    = interviewer,
         resume_text    = resume_text,
+        duration       = duration,
+        difficulty     = difficulty,
+    )
+
+    # PHASE 3: STEP 11 - Derived values
+    state.duration_s          = INTERVIEW_SECONDS.get(duration, 600)
+    state.total_questions_req = QUESTION_COUNT.get(duration, 5)
+    state.silence_advance_s   = SILENCE_THRESHOLD.get(duration, 12.0)
+    state.min_answer_words    = MIN_ANSWER_WORDS.get(duration, 15)
+
+    # FIX 2: Fixed absolute silence thresholds — feel natural for 10/15-min sessions.
+    # The old proportional formula (35% of time-per-Q) produced 26-31s waits which
+    # made the agent feel completely broken after every answer.
+    # New values:
+    #   gentle  =  7s — advance after a COMPLETE answer + short natural pause
+    #   skip    = 14s — advance after a SHORT/partial answer + longer pause
+    #   advance = 25s — advance when candidate said nothing at all
+    state.freeze_gentle_s  = 7.0
+    state.freeze_skip_s    = 14.0
+    state.freeze_advance_s = 25.0
+    logger.info(
+        f"[FREEZE] Fixed thresholds for {duration}: "
+        f"gentle={state.freeze_gentle_s:.0f}s skip={state.freeze_skip_s:.0f}s "
+        f"advance={state.freeze_advance_s:.0f}s"
     )
 
     logger.info(
@@ -1400,7 +1778,7 @@ async def session_handler(ctx: JobContext) -> None:
     )
 
     # FIX 2: Generate questions BEFORE starting session (no event-loop conflict here)
-    state.questions = await generate_questions(role_title, resume_text)
+    state.questions = await generate_questions(role_title, resume_text, difficulty, duration)
     logger.info(f"[QGEN] Using questions: {state.questions}")
 
     # BUG-3 FIX: Create and validate DB pool BEFORE session.start().
@@ -1415,22 +1793,41 @@ async def session_handler(ctx: JobContext) -> None:
         )
         state.pool = None
 
-    # BUG-8 FIX: use lk_groq alias (not the groq_sdk alias used for direct API calls)
-    # Turn detection: use VAD-only (no MultilingualModel) to avoid TimeoutError on CPU.
-    # The silero VAD handles end-of-speech detection; our SILENCE_ADVANCE_S timer
-    # in _silence_watcher provides the final answer-flush safety net.
+    # FIX 6: VAD min_silence_duration reduced from 3.0 → 1.2s
+    # 3s added 9s of dead air per interview (3 Qs × 3s delay).
+    # 1.2s is the sweet spot: catches natural breathing pauses without
+    # cutting off mid-thought. Compensated by 1.5s delay in _advance_question.
     session = AgentSession[SessionState](
         stt=deepgram.STT(model="nova-3", language="en-US", smart_format=True),
-        llm=lk_groq.LLM(model="llama-3.3-70b-versatile", temperature=0.3),
+        llm=lk_groq.LLM(model="llama-3.3-70b-versatile", temperature=0.1),
         tts=deepgram.TTS(model="aura-2-pluto-en"),
-        vad=silero.VAD.load(),
+        vad=silero.VAD.load(min_silence_duration=1.2),
         userdata=state,
     )
 
-    await session.start(
-        room=ctx.room,
-        agent=SimpleInterviewAgent(state, ctx.room),
-    )
+    # BUG-2: Set is_counting_down=True securely before start()
+    state.is_counting_down = True
+
+    # LATENCY & CONNECTION-FIX: Retry loop for room connection.
+    # The 'region fetch timeout' in logs indicates unstable network.
+    # We retry up to 5 times with exponential backoff.
+    max_room_retries = 5
+    for attempt in range(1, max_room_retries + 1):
+        try:
+            logger.info(f"[SESSION] Attempt {attempt}/{max_room_retries} to start session...")
+            await session.start(
+                room=ctx.room,
+                agent=SimpleInterviewAgent(state, ctx.room),
+            )
+            logger.info(f"[SESSION] ✅ Success on attempt {attempt}")
+            break
+        except Exception as e:
+            if attempt == max_room_retries:
+                logger.error(f"[SESSION] ❌ Final attempt failed: {e}")
+                raise
+            wait_time = attempt * 2  # 2s, 4s, 6s, 8s
+            logger.warning(f"[SESSION] ⚠ Attempt {attempt} failed: {e}. Retrying in {wait_time}s...")
+            await asyncio.sleep(wait_time)
 
 
 # ── Entry ──────────────────────────────────────────────────────────────────────

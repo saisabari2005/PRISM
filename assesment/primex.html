@@ -1,0 +1,1523 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>primEX — PRISM Assessment</title>
+    <meta name="description"
+        content="primEX: PRISM AI-powered domain assessment. Voice-based exam with PRISM Score evaluation." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #070b1a;
+            --surface: #0e1529;
+            --surface2: #151e38;
+            --border: rgba(99, 130, 255, 0.18);
+            --blue: #4f6fff;
+            --blue-glow: rgba(79, 111, 255, 0.35);
+            --gold: #f7c948;
+            --gold-dim: rgba(247, 201, 72, 0.15);
+            --green: #28d48a;
+            --red: #f75050;
+            --text: #e8eeff;
+            --muted: #6b7faa;
+            --radius: 16px;
+            --r-sm: 10px;
+        }
+
+        html,
+        body {
+            height: 100%;
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        /* ── SCROLLBAR ──────────────────────────────────────────────── */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 4px;
+        }
+
+        /* ── LAYOUT ─────────────────────────────────────────────────── */
+        .page {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 32px 16px 60px;
+        }
+
+        /* ── HEADER ─────────────────────────────────────────────────── */
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--gold-dim);
+            border: 1px solid rgba(247, 201, 72, 0.3);
+            border-radius: 20px;
+            padding: 5px 14px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: var(--gold);
+            text-transform: uppercase;
+            margin-bottom: 16px;
+        }
+
+        .header h1 {
+            font-size: clamp(2.2rem, 5vw, 3.2rem);
+            font-weight: 900;
+            line-height: 1.1;
+            background: linear-gradient(135deg, #fff 30%, var(--blue) 70%, var(--gold));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header p {
+            color: var(--muted);
+            font-size: 15px;
+            margin-top: 10px;
+            max-width: 480px;
+        }
+
+        /* ── CARD ───────────────────────────────────────────────────── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 36px;
+            width: 100%;
+            max-width: 680px;
+            backdrop-filter: blur(20px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: 20%;
+            right: 20%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--blue), transparent);
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-title .icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--blue), #7b5ff7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        /* ── FORM ───────────────────────────────────────────────────── */
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .form-full {
+            grid-column: 1 / -1;
+        }
+
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted);
+            letter-spacing: .5px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 12px 14px;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 14px;
+            outline: none;
+            transition: border-color .2s, box-shadow .2s;
+        }
+
+        .field input:focus,
+        .field select:focus,
+        .field textarea:focus {
+            border-color: var(--blue);
+            box-shadow: 0 0 0 3px var(--blue-glow);
+        }
+
+        .field select {
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7faa' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            padding-right: 36px;
+        }
+
+        .field select option {
+            background: #151e38;
+        }
+
+        .field textarea {
+            resize: vertical;
+            min-height: 130px;
+            line-height: 1.6;
+        }
+
+        .resume-hint {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 6px;
+        }
+
+        /* ── BUTTON ─────────────────────────────────────────────────── */
+        .btn-primary {
+            width: 100%;
+            margin-top: 24px;
+            padding: 15px;
+            border: none;
+            border-radius: var(--r-sm);
+            background: linear-gradient(135deg, var(--blue), #7b5ff7);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: opacity .2s, transform .15s, box-shadow .2s;
+            box-shadow: 0 4px 24px var(--blue-glow);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            opacity: .9;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 32px var(--blue-glow);
+        }
+
+        .btn-primary:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        /* ── ACTIVE SESSION VIEW ────────────────────────────────────── */
+        #session-view {
+            display: none;
+        }
+
+        .session-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 14px 20px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .session-info span {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .session-info strong {
+            font-size: 14px;
+            color: var(--text);
+            display: block;
+        }
+
+        /* Timer */
+        .timer-ring {
+            position: relative;
+            width: 130px;
+            height: 130px;
+            flex-shrink: 0;
+        }
+
+        .timer-ring svg {
+            transform: rotate(-90deg);
+        }
+
+        .timer-ring circle.bg {
+            stroke: var(--surface2);
+            fill: none;
+            stroke-width: 8;
+        }
+
+        .timer-ring circle.progress {
+            stroke: var(--blue);
+            fill: none;
+            stroke-width: 8;
+            stroke-linecap: round;
+            stroke-dasharray: 339.3;
+            /* 2π×54 */
+            stroke-dashoffset: 0;
+            transition: stroke-dashoffset 1s linear, stroke .5s;
+        }
+
+        .timer-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .timer-center .mins {
+            font-size: 26px;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .timer-center .label {
+            font-size: 10px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+        }
+
+        /* Question card */
+        .q-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 22px;
+            margin-bottom: 16px;
+            position: relative;
+        }
+
+        .q-num {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--blue);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .q-text {
+            font-size: 16px;
+            font-weight: 600;
+            line-height: 1.5;
+            color: var(--text);
+        }
+
+        /* Progress dots */
+        .q-progress {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+
+        .q-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--muted);
+            transition: all .3s;
+        }
+
+        .q-dot.active {
+            background: var(--blue-glow);
+            border-color: var(--blue);
+            color: var(--blue);
+        }
+
+        .q-dot.done {
+            background: rgba(40, 212, 138, .15);
+            border-color: var(--green);
+            color: var(--green);
+        }
+
+        /* Mic / Voice indicator */
+        .mic-bar {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 14px 18px;
+        }
+
+        .mic-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--surface);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+            border: 1px solid var(--border);
+            transition: all .3s;
+        }
+
+        .mic-icon.active {
+            background: rgba(40, 212, 138, .15);
+            border-color: var(--green);
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+
+        .mic-icon.muted {
+            background: rgba(247, 80, 80, .1);
+            border-color: var(--red);
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(40, 212, 138, .4);
+            }
+
+            50% {
+                box-shadow: 0 0 0 10px rgba(40, 212, 138, 0);
+            }
+        }
+
+        .mic-text strong {
+            display: block;
+            font-size: 14px;
+        }
+
+        .mic-text span {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* Status log */
+        .status-log {
+            height: 120px;
+            overflow-y: auto;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.7;
+            color: var(--muted);
+            margin-top: 16px;
+        }
+
+        .status-log .entry {
+            color: var(--text);
+        }
+
+        .status-log .entry .ts {
+            color: var(--muted);
+            margin-right: 8px;
+        }
+
+        .status-log .entry.good {
+            color: var(--green);
+        }
+
+        .status-log .entry.warn {
+            color: var(--gold);
+        }
+
+        /* ── RESULTS VIEW ────────────────────────────────────────────── */
+        #results-view {
+            display: none;
+        }
+
+        /* PRISM Score ring */
+        .prism-ring-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 28px 0;
+        }
+
+        .prism-ring {
+            position: relative;
+            width: 180px;
+            height: 180px;
+        }
+
+        .prism-ring svg {
+            transform: rotate(-90deg);
+        }
+
+        .prism-ring circle.bg {
+            stroke: var(--surface2);
+            fill: none;
+            stroke-width: 12;
+        }
+
+        .prism-ring circle.arc {
+            fill: none;
+            stroke-width: 12;
+            stroke-linecap: round;
+            stroke-dasharray: 503.2;
+            /* 2π×80 */
+            stroke-dashoffset: 503.2;
+            transition: stroke-dashoffset 1.5s cubic-bezier(.4, 0, .2, 1), stroke .5s;
+        }
+
+        .prism-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+
+        .prism-center .score-num {
+            font-size: 38px;
+            font-weight: 900;
+            color: var(--gold);
+            line-height: 1;
+        }
+
+        .prism-center .score-label {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .prism-verdict {
+            margin-top: 12px;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        /* Score breakdown */
+        .score-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 14px 18px;
+            margin-bottom: 10px;
+        }
+
+        .score-row .label {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .score-row .val {
+            font-size: 18px;
+            font-weight: 800;
+        }
+
+        .score-row .bar-wrap {
+            flex: 1;
+            margin: 0 14px;
+            height: 6px;
+            background: var(--surface);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .score-row .bar {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 1.2s cubic-bezier(.4, 0, .2, 1);
+            width: 0;
+        }
+
+        .bar.interview {
+            background: linear-gradient(90deg, var(--blue), #7b5ff7);
+        }
+
+        .bar.resume {
+            background: linear-gradient(90deg, #28d48a, #1ab870);
+        }
+
+        .bar.prism {
+            background: linear-gradient(90deg, var(--gold), #ffb300);
+        }
+
+        /* Section heading */
+        .section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 24px 0 12px;
+        }
+
+        /* Tags */
+        .tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .tag {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            background: rgba(79, 111, 255, .12);
+            border: 1px solid rgba(79, 111, 255, .25);
+            color: var(--blue);
+        }
+
+        .tag.strength {
+            background: rgba(40, 212, 138, .1);
+            border-color: rgba(40, 212, 138, .25);
+            color: var(--green);
+        }
+
+        .tag.weakness {
+            background: rgba(247, 80, 80, .1);
+            border-color: rgba(247, 80, 80, .25);
+            color: var(--red);
+        }
+
+        /* Skill grid */
+        .skill-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .skill-item {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            padding: 14px;
+        }
+
+        .skill-name {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            margin-bottom: 8px;
+        }
+
+        .skill-score-bar {
+            height: 6px;
+            background: var(--surface);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+
+        .skill-score-fill {
+            height: 100%;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--blue), #7b5ff7);
+            transition: width 1.2s;
+            width: 0;
+        }
+
+        .skill-score-num {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .skill-notes {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 4px;
+            line-height: 1.5;
+        }
+
+        /* Q breakdown table */
+        .q-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .q-table th {
+            text-align: left;
+            padding: 8px 12px;
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .q-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(99, 130, 255, .07);
+            vertical-align: top;
+        }
+
+        .q-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .score-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 13px;
+        }
+
+        .score-pill.s5 {
+            background: rgba(40, 212, 138, .15);
+            color: var(--green);
+        }
+
+        .score-pill.s4 {
+            background: rgba(79, 111, 255, .15);
+            color: var(--blue);
+        }
+
+        .score-pill.s3 {
+            background: rgba(247, 201, 72, .12);
+            color: var(--gold);
+        }
+
+        .score-pill.s2,
+        .score-pill.s1 {
+            background: rgba(247, 80, 80, .12);
+            color: var(--red);
+        }
+
+        /* New assessment button */
+        .btn-secondary {
+            width: 100%;
+            margin-top: 24px;
+            padding: 13px;
+            border: 1px solid var(--border);
+            border-radius: var(--r-sm);
+            background: transparent;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all .2s;
+        }
+
+        .btn-secondary:hover {
+            background: var(--surface2);
+            color: var(--text);
+            border-color: var(--blue);
+        }
+
+        /* ── TOAST ──────────────────────────────────────────────────── */
+        #toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 24px;
+            font-size: 13px;
+            font-weight: 500;
+            transition: transform .35s cubic-bezier(.34, 1.56, .64, 1);
+            z-index: 9999;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @media (max-width: 540px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .skill-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page">
+
+        <!-- HEADER -->
+        <div class="header">
+            <div class="badge">⚡ PRISM Exam System</div>
+            <h1>prim<span
+                    style="background:linear-gradient(90deg,var(--gold),#ffb300);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">EX</span>
+            </h1>
+            <p>AI-powered domain assessment. Speak your answers. Your PRISM Score is calculated automatically.</p>
+        </div>
+
+        <!-- ══ SETUP FORM ══════════════════════════════════════════ -->
+        <div class="card" id="setup-view">
+            <div class="card-title">
+                <div class="icon">📋</div>
+                Start Your Assessment
+            </div>
+
+            <div class="form-grid">
+                <!-- Roll Number -->
+                <div class="field">
+                    <label>Roll Number *</label>
+                    <input id="roll-number" type="text" placeholder="e.g. 21CS001" autocomplete="off" />
+                </div>
+
+                <!-- Domain -->
+                <div class="field">
+                    <label>Domain *</label>
+                    <select id="domain-select">
+                        <option value="">Select domain…</option>
+                    </select>
+                </div>
+
+                <!-- Sub-Role -->
+                <div class="field form-full">
+                    <label>Sub-role (Target Role)</label>
+                    <select id="subrole-select" disabled>
+                        <option value="">Select domain first…</option>
+                    </select>
+                </div>
+
+                <!-- Resume -->
+                <div class="field form-full">
+                    <label>Resume / Background (Optional)</label>
+                    <textarea id="resume-text"
+                        placeholder="Paste your resume text or a brief professional background here. The AI uses this to personalise the assessment context."></textarea>
+                    <div class="resume-hint">💡 The assessment questions are domain-based. Resume text is stored as
+                        supporting context.</div>
+                </div>
+            </div>
+
+            <button class="btn-primary" id="start-btn" onclick="startAssessment()">
+                <span>🚀</span> Start primEX Assessment
+            </button>
+        </div>
+
+        <!-- ══ SESSION VIEW ════════════════════════════════════════ -->
+        <div class="card" id="session-view">
+            <div class="card-title">
+                <div class="icon">🎙️</div>
+                Assessment in Progress
+            </div>
+
+            <!-- Session banner -->
+            <div class="session-header">
+                <div class="session-info">
+                    <span>Roll Number</span>
+                    <strong id="s-roll">—</strong>
+                </div>
+                <div class="session-info">
+                    <span>Domain</span>
+                    <strong id="s-domain">—</strong>
+                </div>
+                <div class="session-info">
+                    <span>Sub-role</span>
+                    <strong id="s-subrole">—</strong>
+                </div>
+                <!-- Timer -->
+                <div class="timer-ring">
+                    <svg width="130" height="130" viewBox="0 0 130 130">
+                        <circle class="bg" cx="65" cy="65" r="54" />
+                        <circle class="progress" id="timer-arc" cx="65" cy="65" r="54" />
+                    </svg>
+                    <div class="timer-center">
+                        <span class="mins" id="timer-display">15:00</span>
+                        <span class="label">remaining</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Question progress dots -->
+            <div class="q-progress" id="q-dots"></div>
+
+            <!-- Current question -->
+            <div class="q-card" id="q-card">
+                <div class="q-num" id="q-num-label">PRISM ASSESSMENT — WELCOME</div>
+                <div class="q-text" id="q-text">Priya is preparing your assessment. Please wait for the greeting to
+                    complete before speaking.</div>
+            </div>
+
+            <!-- Live transcript panel -->
+            <div style="margin-bottom:16px">
+                <div
+                    style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">
+                    📝 Your Answer (Live Transcript)</div>
+                <div id="transcript-box"
+                    style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px 16px;min-height:64px;max-height:140px;overflow-y:auto;font-size:13px;line-height:1.7;color:var(--text)">
+                    <span id="transcript-text" style="color:var(--muted)">Your spoken answer will appear here as you
+                        speak…</span>
+                </div>
+            </div>
+
+            <!-- Mic status -->
+            <div class="mic-bar">
+                <div class="mic-icon" id="mic-icon">⏳</div>
+                <div class="mic-text">
+                    <strong id="mic-status">Connecting…</strong>
+                    <span id="mic-hint">Please wait while PRISM AI joins the room.</span>
+                </div>
+            </div>
+
+            <!-- Status log (hidden during init, shown after agent connects) -->
+            <div class="status-log" id="status-log" style="display:none">
+                <div class="entry"><span class="ts">—</span> Initialising primEX session…</div>
+            </div>
+        </div>
+
+        <!-- ══ RESULTS VIEW ════════════════════════════════════════ -->
+        <div class="card" id="results-view">
+            <div class="card-title">
+                <div class="icon">🏆</div>
+                Your PRISM Score
+            </div>
+
+            <!-- Score ring -->
+            <div class="prism-ring-wrap">
+                <div class="prism-ring">
+                    <svg width="180" height="180" viewBox="0 0 180 180">
+                        <circle class="bg" cx="90" cy="90" r="80" />
+                        <circle class="arc" id="prism-arc" cx="90" cy="90" r="80" />
+                    </svg>
+                    <div class="prism-center">
+                        <span class="score-num" id="prism-score-num">0</span>
+                        <span class="score-label">PRISM Score</span>
+                    </div>
+                </div>
+                <div class="prism-verdict" id="prism-verdict"></div>
+                <div style="font-size:13px;color:var(--muted);margin-top:4px;">
+                    <span id="r-roll"></span> &nbsp;·&nbsp; <span id="r-domain"></span>
+                </div>
+            </div>
+
+            <!-- Score breakdown bars -->
+            <div class="section-title">Score Breakdown</div>
+            <div class="score-row">
+                <span class="label">Interview Score</span>
+                <div class="bar-wrap">
+                    <div class="bar interview" id="bar-interview"></div>
+                </div>
+                <span class="val" id="val-interview" style="color:var(--blue)">—</span>
+            </div>
+            <div class="score-row">
+                <span class="label">Resume Score <span style="font-size:10px;color:var(--muted)">(const.)</span></span>
+                <div class="bar-wrap">
+                    <div class="bar resume" id="bar-resume"></div>
+                </div>
+                <span class="val" id="val-resume" style="color:var(--green)">—</span>
+            </div>
+            <div class="score-row" style="border-color:rgba(247,201,72,.3)">
+                <span class="label" style="color:var(--gold)">PRISM Score</span>
+                <div class="bar-wrap">
+                    <div class="bar prism" id="bar-prism"></div>
+                </div>
+                <span class="val" id="val-prism" style="color:var(--gold)">—</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px;">
+                Formula: Interview × 0.60 + Resume × 0.40
+            </div>
+
+            <!-- Domain Skills -->
+            <div class="section-title" id="skills-section-title">Domain Skills</div>
+            <div class="skill-grid" id="skill-grid"></div>
+
+            <!-- Strengths / Weaknesses -->
+            <div id="sw-section" style="display:none">
+                <div class="section-title">Strengths</div>
+                <div class="tags" id="strengths-tags"></div>
+                <div class="section-title" style="margin-top:16px">Areas for Improvement</div>
+                <div class="tags" id="weaknesses-tags"></div>
+            </div>
+
+            <!-- Answer Breakdown -->
+            <div class="section-title">Answer Breakdown</div>
+            <div style="overflow-x:auto">
+                <table class="q-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Question</th>
+                            <th>Score</th>
+                            <th>Depth</th>
+                            <th>Feedback</th>
+                        </tr>
+                    </thead>
+                    <tbody id="answer-table"></tbody>
+                </table>
+            </div>
+
+            <!-- Final summary -->
+            <div id="final-summary-wrap" style="display:none">
+                <div class="section-title">Overall Feedback</div>
+                <div
+                    style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:18px;font-size:14px;line-height:1.7;color:var(--muted)">
+                    <span id="final-para"></span><br /><br />
+                    <strong style="color:var(--text)">Next Step:</strong> <span id="final-next"
+                        style="color:var(--blue)"></span>
+                </div>
+            </div>
+
+            <button class="btn-secondary" onclick="resetAssessment()">↩ Take Another Assessment</button>
+        </div>
+
+    </div>
+
+    <!-- Toast -->
+    <div id="toast"></div>
+
+    <script>
+        // ══════════════════════════════════════════════════════════════════════════
+        // CONFIG
+        // ══════════════════════════════════════════════════════════════════════════
+        const TOKEN_SERVER = `http://${location.hostname}:7881`;
+        const TOTAL_DURATION = 900;  // seconds (15 min) — matches server ASSESSMENT_DURATION_S
+        const MUTE_DELAY_S = 20;   // keep mic muted during greeting (greeting is ~20s)
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // STATE
+        // ══════════════════════════════════════════════════════════════════════════
+        let room = null;
+        let localTrack = null;
+        let timerInt = null;
+        let timeLeft = TOTAL_DURATION;
+        let qIndex = 0;   // 0-based current question index
+        let totalQ = 10;
+        let micMuted = true;
+        let agentJoined = false;
+        let currentTranscript = '';
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // DOMAIN → SUB-ROLE  (fetched from /domains, or fallback inline)
+        // ══════════════════════════════════════════════════════════════════════════
+        const DOMAIN_MAP_FALLBACK = {
+            "Artificial Intelligence & Data Science": ["Data Scientist", "Machine Learning Engineer", "AI Engineer", "Generative AI Engineer", "NLP Engineer", "Computer Vision Engineer", "Data Analyst", "Business Intelligence Analyst", "MLOps Engineer", "LLM Engineer"],
+            "Software Engineering & Development": ["Software Engineer", "Full Stack Developer", "Backend Developer", "Frontend Developer", "Mobile App Developer", "Application Developer", "API Developer", "Systems Developer", "QA / Automation Engineer"],
+            "Cloud & DevOps Engineering": ["Cloud Engineer", "Cloud Architect", "DevOps Engineer", "Site Reliability Engineer (SRE)", "Platform Engineer", "AWS Engineer", "Azure Engineer", "GCP Engineer", "Infrastructure Engineer", "CI/CD Engineer"],
+            "Cybersecurity & Network Systems": ["Cybersecurity Analyst", "Ethical Hacker", "Penetration Tester", "SOC Analyst", "Security Engineer", "Network Security Engineer", "Information Security Analyst", "Cloud Security Engineer"],
+            "Core Engineering (Non-IT)": ["Design Engineer", "Production Engineer", "Maintenance Engineer", "Quality Engineer", "Electrical Design Engineer", "Power Systems Engineer", "Control Systems Engineer", "Site Engineer", "Structural Engineer", "Planning Engineer", "Embedded Systems Engineer", "VLSI Engineer", "PCB Design Engineer", "Communication Systems Engineer"],
+            "Business & Product Roles": ["Business Analyst", "Product Analyst", "Product Manager (Entry Level)", "Operations Analyst", "Strategy Analyst", "Marketing Analyst", "Growth Analyst"],
+            "Finance & Consulting": ["Financial Analyst", "Investment Analyst", "Risk Analyst", "Credit Analyst", "Management Consultant", "Business Consultant", "Equity Research Analyst"],
+            "Emerging Technologies": ["Blockchain Developer", "AR/VR Developer", "IoT Engineer", "Robotics Engineer", "Automation Engineer"],
+        };
+        let domainMap = DOMAIN_MAP_FALLBACK;
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // INIT
+        // ══════════════════════════════════════════════════════════════════════════
+        async function init() {
+            try {
+                const res = await fetch(`${TOKEN_SERVER}/domains`);
+                const js = await res.json();
+                domainMap = js.domains || DOMAIN_MAP_FALLBACK;
+            } catch { /* use fallback */ }
+            populateDomains();
+        }
+
+        function populateDomains() {
+            const sel = document.getElementById('domain-select');
+            sel.innerHTML = '<option value="">Select domain…</option>';
+            Object.keys(domainMap).forEach(d => {
+                const o = document.createElement('option'); o.value = d; o.textContent = d;
+                sel.appendChild(o);
+            });
+        }
+
+        document.getElementById('domain-select').addEventListener('change', function () {
+            const subrSel = document.getElementById('subrole-select');
+            const roles = domainMap[this.value] || [];
+            subrSel.innerHTML = roles.length
+                ? '<option value="">Select sub-role…</option>'
+                : '<option value="">Select domain first…</option>';
+            roles.forEach(r => {
+                const o = document.createElement('option'); o.value = r; o.textContent = r;
+                subrSel.appendChild(o);
+            });
+            subrSel.disabled = !roles.length;
+        });
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // START ASSESSMENT
+        // ══════════════════════════════════════════════════════════════════════════
+        async function startAssessment() {
+            const roll = document.getElementById('roll-number').value.trim();
+            const domain = document.getElementById('domain-select').value;
+            const sub = document.getElementById('subrole-select').value || 'General';
+            const resume = document.getElementById('resume-text').value.trim();
+
+            if (!roll) { toast('⚠ Please enter your Roll Number', 'warn'); return; }
+            if (!domain) { toast('⚠ Please select a domain', 'warn'); return; }
+
+            document.getElementById('start-btn').disabled = true;
+            document.getElementById('start-btn').innerHTML = '<span>⏳</span> Connecting…';
+
+            try {
+                // 1. Get token
+                const roomName = `primex-${roll.toLowerCase()}-${Date.now()}`;
+                const params = new URLSearchParams({ room: roomName, identity: `student-${roll}`, roll_number: roll, domain, sub_role: sub, resume_text: resume });
+                const res = await fetch(`${TOKEN_SERVER}/token?${params}`);
+                if (!res.ok) throw new Error(await res.text());
+                const { token, livekit_url } = await res.json();
+
+                // 2. Show session view
+                showSession(roll, domain, sub);
+
+                // 3. Connect to LiveKit
+                await connectLiveKit(token, livekit_url, roomName, roll, domain, sub);
+
+            } catch (err) {
+                console.error(err);
+                toast(`❌ ${err.message}`, 'warn');
+                document.getElementById('start-btn').disabled = false;
+                document.getElementById('start-btn').innerHTML = '<span>🚀</span> Start primEX Assessment';
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // LIVEKIT CONNECTION
+        // ══════════════════════════════════════════════════════════════════════════
+        async function connectLiveKit(token, lkUrl, roomName, roll, domain, sub) {
+            const LK = window.LivekitClient;
+
+            // Request mic with echo cancellation
+            localTrack = await LK.createLocalAudioTrack({
+                echoCancellation: true, noiseSuppression: true, autoGainControl: true
+            });
+
+            room = new LK.Room({ adaptiveStream: true, dynacast: true });
+
+            // ── DataReceived: question updates + results ──────────────────────────
+            room.on(LK.RoomEvent.DataReceived, (payload) => {
+                try {
+                    const msg = JSON.parse(new TextDecoder().decode(payload));
+
+                    if (msg.type === 'primex_question') {
+                        // Agent tells us which question is now active
+                        advanceToQuestion(msg.question_num, msg.question_text, msg.section, msg.total || totalQ);
+                    }
+
+                    if (msg.type === 'primex_result') {
+                        setTimeout(() => showResults(msg.data, roll, domain), 1500);
+                    }
+                } catch { /* ignore */ }
+            });
+
+            // ── Agent connects AFTER room join (5s dispatch delay) ────────────────
+            room.on(LK.RoomEvent.ParticipantConnected, p => {
+                if (agentJoined) return; // only fire once
+                agentJoined = true;
+
+                // Timer starts NOW — agent is in the room, assessment begins
+                startTimer();
+
+                setMicStatus('Priya is greeting you', 'Mic muted during greeting…', 'muted');
+
+                // Unmute mic after greeting completes
+                setTimeout(() => unmuteMic(), MUTE_DELAY_S * 1000);
+            });
+
+            room.on(LK.RoomEvent.ParticipantDisconnected, () => {
+                clearInterval(timerInt);
+                setMicStatus('Session ended', 'Processing your results…', 'muted');
+                showLog('Assessment complete. Calculating PRISM Score…', 'warn');
+            });
+
+            // ── Audio track from agent → play in browser ──────────────────────────
+            room.on(LK.RoomEvent.TrackSubscribed, (track, pub, participant) => {
+                if (track.kind === LK.Track.Kind.Audio) {
+                    const el = track.attach();
+                    el.style.display = 'none';
+                    document.body.appendChild(el);
+                }
+            });
+
+            // ── Transcription events (agent STT output) ───────────────────────────
+            room.on(LK.RoomEvent.TranscriptionReceived, (segments, participant) => {
+                // Show the local participant's spoken text live in the transcript box
+                if (participant && participant.isLocal) {
+                    const finalSegs = segments.filter(s => s.final);
+                    if (finalSegs.length) {
+                        const text = finalSegs.map(s => s.text).join(' ').trim();
+                        if (text) updateTranscript(text);
+                    }
+                }
+            });
+
+            room.on(LK.RoomEvent.ConnectionStateChanged, state => {
+                if (state === LK.ConnectionState.Disconnected) {
+                    clearInterval(timerInt);
+                }
+            });
+
+            // ── Connect ───────────────────────────────────────────────────────────
+            await room.connect(lkUrl, token, { autoSubscribe: true });
+
+            // Publish mic muted — stays muted until agent finishes greeting
+            await room.localParticipant.publishTrack(localTrack);
+            localTrack.mute();
+            setMicStatus('Waiting for Priya…', 'The assessor is joining. Timer starts when she connects.', 'muted');
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // QUESTION TRACKER
+        // ══════════════════════════════════════════════════════════════════════════
+        function advanceToQuestion(num, text, section, total) {
+            // Mark previous question dots as DONE
+            for (let i = 1; i < num; i++) {
+                const dot = document.getElementById(`qdot-${i}`);
+                if (dot && !dot.classList.contains('done')) {
+                    dot.classList.remove('active');
+                    dot.classList.add('done');
+                    dot.textContent = '✓';
+                }
+            }
+
+            // Mark current dot as ACTIVE
+            document.querySelectorAll('.q-dot').forEach(d => d.classList.remove('active'));
+            const cur = document.getElementById(`qdot-${num}`);
+            if (cur) {
+                cur.classList.remove('done');
+                cur.classList.add('active');
+                cur.textContent = num;
+            }
+
+            // Update question card
+            const sectionLabel = section || `Question ${num}`;
+            document.getElementById('q-num-label').textContent = `${sectionLabel.toUpperCase()} — Q${num} OF ${total}`;
+            document.getElementById('q-text').textContent = text;
+
+            // Highlight card briefly
+            const card = document.getElementById('q-card');
+            card.style.borderColor = 'var(--blue)';
+            card.style.boxShadow = '0 0 0 2px var(--blue-glow)';
+            setTimeout(() => {
+                card.style.borderColor = '';
+                card.style.boxShadow = '';
+            }, 2000);
+
+            // Clear transcript for new question
+            currentTranscript = '';
+            document.getElementById('transcript-text').style.color = 'var(--text)';
+            document.getElementById('transcript-text').textContent = 'Listening for your answer…';
+
+            showLog(`Q${num}: ${text.substring(0, 60)}${text.length > 60 ? '…' : ''}`, 'good');
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // TRANSCRIPT
+        // ══════════════════════════════════════════════════════════════════════════
+        function updateTranscript(text) {
+            currentTranscript += (currentTranscript ? ' ' : '') + text;
+            const el = document.getElementById('transcript-text');
+            el.style.color = 'var(--text)';
+            el.textContent = currentTranscript;
+            const box = document.getElementById('transcript-box');
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // MIC
+        // ══════════════════════════════════════════════════════════════════════════
+        function unmuteMic() {
+            if (localTrack) {
+                localTrack.unmute();
+                micMuted = false;
+                setMicStatus('Mic is LIVE', 'Speak clearly after each question.', 'active');
+                toast('🎙️ Mic is now live — speak your answer!', 'good');
+                // Show status log now that session is fully active
+                document.getElementById('status-log').style.display = 'block';
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // TIMER  — starts only when agent actually connects
+        // ══════════════════════════════════════════════════════════════════════════
+        function startTimer() {
+            timeLeft = TOTAL_DURATION;
+            const arc = document.getElementById('timer-arc');
+            const circ = 339.3;
+            updateTimerDisplay(arc, circ);
+            timerInt = setInterval(() => {
+                timeLeft = Math.max(0, timeLeft - 1);
+                updateTimerDisplay(arc, circ);
+                if (timeLeft === 0) clearInterval(timerInt);
+            }, 1000);
+        }
+
+        function updateTimerDisplay(arc, circ) {
+            const frac = timeLeft / TOTAL_DURATION;
+            arc.style.strokeDashoffset = circ * (1 - frac);
+            arc.style.stroke = frac > 0.4 ? 'var(--blue)' : frac > 0.2 ? 'var(--gold)' : 'var(--red)';
+            const m = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+            const s = String(timeLeft % 60).padStart(2, '0');
+            document.getElementById('timer-display').textContent = `${m}:${s}`;
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // VIEW TRANSITIONS
+        // ══════════════════════════════════════════════════════════════════════════
+        function showSession(roll, domain, sub) {
+            document.getElementById('setup-view').style.display = 'none';
+            document.getElementById('session-view').style.display = 'block';
+            document.getElementById('s-roll').textContent = roll;
+            document.getElementById('s-domain').textContent = domain;
+            document.getElementById('s-subrole').textContent = sub || 'General';
+
+            // Build Q dots (all inactive initially)
+            const dots = document.getElementById('q-dots');
+            dots.innerHTML = '';
+            for (let i = 1; i <= totalQ; i++) {
+                const d = document.createElement('div');
+                d.className = 'q-dot';  // none active yet — agent hasn't started
+                d.textContent = i;
+                d.id = `qdot-${i}`;
+                dots.appendChild(d);
+            }
+        }
+
+        function setMicStatus(title, hint, state) {
+            document.getElementById('mic-status').textContent = title;
+            document.getElementById('mic-hint').textContent = hint;
+            const icon = document.getElementById('mic-icon');
+            icon.className = `mic-icon ${state}`;
+            icon.textContent = state === 'active' ? '🎙️' : state === 'muted' ? '🔇' : '⏳';
+        }
+
+        function showLog(msg, cls = '') {
+            const log = document.getElementById('status-log');
+            const ts = new Date().toLocaleTimeString();
+            const el = document.createElement('div');
+            el.className = `entry ${cls}`;
+            el.innerHTML = `<span class="ts">${ts}</span>${msg}`;
+            log.appendChild(el);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // RESULTS DISPLAY
+        // ══════════════════════════════════════════════════════════════════════════
+        function showResults(data, roll, domain) {
+            document.getElementById('session-view').style.display = 'none';
+            document.getElementById('results-view').style.display = 'block';
+
+            const breakdown = data.prism_score_breakdown || {};
+            const interviewScore = +((breakdown.interview_score_100 || breakdown.interview_score || 0)).toFixed(1);
+            const resumeScore = +((breakdown.resume_score || 50)).toFixed(1);
+            const prismScore = +((breakdown.prism_score || 0)).toFixed(1);
+            const verdict = breakdown.verdict || data?.overall_performance?.domain_readiness || '—';
+
+            document.getElementById('r-roll').textContent = roll;
+            document.getElementById('r-domain').textContent = domain;
+
+            animatePrismRing(prismScore);
+            document.getElementById('prism-verdict').textContent = verdict;
+            setVerdictColor(verdict);
+
+            animateBar('bar-interview', 'val-interview', interviewScore, 100);
+            animateBar('bar-resume', 'val-resume', resumeScore, 100);
+            animateBar('bar-prism', 'val-prism', prismScore, 100);
+
+            renderSkills(data.domain_skill_assessment || {});
+
+            const str = data.strengths || [];
+            const wk = data.areas_for_improvement || [];
+            if (str.length || wk.length) {
+                document.getElementById('sw-section').style.display = 'block';
+                renderTags('strengths-tags', str, 'strength');
+                renderTags('weaknesses-tags', wk, 'weakness');
+            }
+
+            renderAnswers(data.answer_breakdown || data.answers || []);
+
+            const fs = data.final_summary || {};
+            if (fs.paragraph || fs.next_step) {
+                document.getElementById('final-summary-wrap').style.display = 'block';
+                document.getElementById('final-para').textContent = fs.paragraph || '';
+                document.getElementById('final-next').textContent = fs.next_step || '';
+            }
+
+            toast('🏆 PRISM Score calculated!', 'good');
+        }
+
+        function animatePrismRing(score) {
+            const arc = document.getElementById('prism-arc');
+            const circ = 503.2;
+            const frac = Math.min(score, 100) / 100;
+            arc.style.stroke = score >= 80 ? 'var(--gold)' : score >= 65 ? 'var(--blue)' : score >= 50 ? 'var(--green)' : 'var(--red)';
+            setTimeout(() => { arc.style.strokeDashoffset = circ * (1 - frac); }, 100);
+
+            const numEl = document.getElementById('prism-score-num');
+            let current = 0;
+            const interval = setInterval(() => {
+                current = Math.min(current + 1, Math.round(score));
+                numEl.textContent = current;
+                if (current >= Math.round(score)) clearInterval(interval);
+            }, 20);
+        }
+
+        function animateBar(barId, valId, value, max) {
+            const pct = Math.min(value, max) / max * 100;
+            setTimeout(() => { document.getElementById(barId).style.width = `${pct}%`; }, 200);
+            document.getElementById(valId).textContent = value.toFixed(1);
+        }
+
+        function setVerdictColor(v) {
+            const el = document.getElementById('prism-verdict');
+            const map = { 'Excellent': 'var(--gold)', 'Good': 'var(--blue)', 'Average': 'var(--green)', 'Needs Improvement': 'var(--red)' };
+            el.style.color = map[v] || 'var(--text)';
+        }
+
+        function renderSkills(sa) {
+            const grid = document.getElementById('skill-grid');
+            const title = document.getElementById('skills-section-title');
+            const keys = Object.keys(sa);
+            if (!keys.length) { title.style.display = 'none'; return; }
+            grid.innerHTML = '';
+            keys.forEach(k => {
+                const item = sa[k] || {};
+                const score = +(item.score || 0);
+                const pct = score / 10 * 100;
+                const div = document.createElement('div');
+                div.className = 'skill-item';
+                div.innerHTML = `
+      <div class="skill-name">${k.replace(/_/g, ' ')}</div>
+      <div class="skill-score-bar"><div class="skill-score-fill" style="width:0%" data-pct="${pct}"></div></div>
+      <div class="skill-score-num">${score}<span style="font-size:13px;color:var(--muted)">/10</span></div>
+      ${item.notes ? `<div class="skill-notes">${item.notes}</div>` : ''}
+    `;
+                grid.appendChild(div);
+            });
+            setTimeout(() => {
+                document.querySelectorAll('.skill-score-fill').forEach(el => {
+                    el.style.width = el.dataset.pct + '%';
+                });
+            }, 300);
+        }
+
+        function renderTags(containerId, items, cls) {
+            const wrap = document.getElementById(containerId);
+            wrap.innerHTML = '';
+            items.forEach(t => {
+                const span = document.createElement('span');
+                span.className = `tag ${cls}`;
+                span.textContent = t;
+                wrap.appendChild(span);
+            });
+        }
+
+        function renderAnswers(arr) {
+            const tbody = document.getElementById('answer-table');
+            tbody.innerHTML = '';
+            arr.forEach((a, i) => {
+                const s = a.score || 0;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+      <td style="color:var(--muted)">${a.question_num || i + 1}</td>
+      <td style="max-width:220px">${a.question || '—'}</td>
+      <td><span class="score-pill s${s}">${s}/5</span></td>
+      <td style="color:var(--muted);font-size:12px">${a.depth || '—'}</td>
+      <td style="color:var(--muted);font-size:12px;max-width:200px">${a.feedback || a.reason || '—'}</td>
+    `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function resetAssessment() {
+            if (room) { room.disconnect(); room = null; }
+            if (localTrack) { localTrack.stop(); localTrack = null; }
+            clearInterval(timerInt);
+            agentJoined = false;
+            micMuted = true;
+            document.getElementById('results-view').style.display = 'none';
+            document.getElementById('setup-view').style.display = 'block';
+            document.getElementById('start-btn').disabled = false;
+            document.getElementById('start-btn').innerHTML = '<span>🚀</span> Start primEX Assessment';
+            document.getElementById('status-log').innerHTML = '<div class="entry"><span class="ts">—</span>Initialising primEX session…</div>';
+            document.getElementById('status-log').style.display = 'none';
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // TOAST
+        // ══════════════════════════════════════════════════════════════════════════
+        let toastTimer = null;
+        function toast(msg, type = '') {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.style.color = type === 'good' ? 'var(--green)' : type === 'warn' ? 'var(--gold)' : 'var(--text)';
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════
+        // BOOT
+        // ══════════════════════════════════════════════════════════════════════════
+        init();
+
+
+    </script>
+</body>
+
+</html>

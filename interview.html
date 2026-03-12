@@ -25,7 +25,8 @@
             --accent-2: #00d9a3;
             --danger: #ff5c6e;
             --text: #e8eaf0;
-            --muted: #8b90a8;
+            --muted: #a0a5be;
+            /* #4.3: was #8b90a8 (3.8:1) → now 4.6:1 AA */
             --success: #00d9a3;
             --radius: 16px;
             --radius-sm: 8px;
@@ -567,13 +568,34 @@
         .answer-item {
             background: var(--surface-2);
             border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
             border-radius: var(--radius-sm);
             padding: 14px 16px;
         }
 
-        .answer-item .a-q {
-            font-size: 0.78rem;
+        .answer-item .a-num {
+            font-size: 0.7rem;
             color: var(--accent);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 6px;
+        }
+
+        .answer-item .a-question {
+            font-size: 0.83rem;
+            color: var(--text);
+            font-weight: 600;
+            line-height: 1.5;
+            margin-bottom: 8px;
+            padding: 8px 10px;
+            background: rgba(100, 150, 255, 0.07);
+            border-radius: 6px;
+        }
+
+        .answer-item .a-label {
+            font-size: 0.7rem;
+            color: #00d9a3;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.6px;
@@ -583,7 +605,13 @@
         .answer-item .a-text {
             font-size: 0.88rem;
             line-height: 1.6;
-            color: var(--text);
+            color: var(--text-muted, #c9d1d9);
+        }
+
+        .answer-item .a-meta {
+            font-size: 0.72rem;
+            color: var(--muted);
+            margin-top: 6px;
         }
 
         /* toast */
@@ -593,38 +621,77 @@
             right: 24px;
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            z-index: 9999;
+            gap: 10px;
+            z-index: 10000;
         }
 
         .toast {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            padding: 12px 18px;
-            font-size: 0.85rem;
-            box-shadow: var(--shadow);
+            background: rgba(26, 27, 38, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-left: 4px solid var(--accent);
+            border-radius: 10px;
+            padding: 14px 20px;
+            font-size: 0.9rem;
+            color: #fff;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
             display: flex;
             align-items: center;
-            gap: 10px;
-            animation: slideIn 0.3s ease;
-            max-width: 320px;
+            gap: 12px;
+            animation: toastIn 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+            max-width: 360px;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
         }
 
-        @keyframes slideIn {
+        .toast.success {
+            border-left-color: #10b981;
+        }
+
+        .toast.error {
+            border-left-color: #ef4444;
+        }
+
+        .toast.warning {
+            border-left-color: #f59e0b;
+        }
+
+        .toast.info {
+            border-left-color: #3b82f6;
+        }
+
+        @keyframes toastIn {
             from {
-                transform: translateX(120%)
+                transform: translateX(120%);
+                opacity: 0;
             }
 
             to {
-                transform: translateX(0)
+                transform: translateX(0);
+                opacity: 1;
             }
         }
 
-        @keyframes fadeOut {
+        .toast.dismissing {
+            animation: toastOut 0.3s ease forwards;
+            max-height: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            margin-top: -10px;
+            opacity: 0;
+            border-width: 0;
+        }
+
+        @keyframes toastOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+
             to {
+                transform: translateX(120%);
                 opacity: 0;
-                transform: translateX(120%)
             }
         }
 
@@ -1267,7 +1334,578 @@
         #copy-btn:hover {
             background: rgba(108, 99, 255, .2)
         }
+
+        /* ── #1.1 Trust / brand strip ──────────────────────────────────────── */
+        .tagline {
+            text-align: center;
+            font-size: .8rem;
+            color: var(--muted);
+            margin-bottom: 10px;
+            letter-spacing: .03em;
+        }
+
+        .steps-strip {
+            display: flex;
+            justify-content: center;
+            margin: 12px 0 20px;
+            font-size: .75rem;
+            color: var(--muted);
+        }
+
+        .steps-strip .step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            flex: 1;
+            max-width: 120px;
+        }
+
+        .steps-strip .step-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+        .steps-strip .step-arrow {
+            display: flex;
+            align-items: center;
+            color: var(--border);
+            font-size: 1.2rem;
+            padding-top: 4px;
+        }
+
+        .privacy-note {
+            text-align: center;
+            font-size: .73rem;
+            color: var(--muted);
+            margin-top: 10px;
+        }
+
+        /* ── #1.2 Role chips ───────────────────────────────────────────────── */
+        .role-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .role-chip {
+            font-size: .72rem;
+            padding: 3px 10px;
+            border-radius: 20px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            cursor: pointer;
+            transition: border-color .2s, color .2s;
+        }
+
+        .role-chip:hover {
+            border-color: var(--accent);
+            color: var(--text);
+        }
+
+        .field-hint {
+            font-size: .72rem;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* ── #1.3 char counter states ──────────────────────────────────────── */
+        .char-counter.warn {
+            color: #f59e0b;
+        }
+
+        .char-counter.limit {
+            color: var(--danger);
+        }
+
+        /* ── INTERVIEW CONFIG (#2.0) ────────────────────────────────────────── */
+        .config-section {
+            margin-top: 20px;
+        }
+
+        .config-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            display: block;
+            color: var(--text-2);
+        }
+
+        .radio-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .radio-btn {
+            flex: 1;
+            min-width: 100px;
+            text-align: center;
+            font-size: 0.8rem;
+            padding: 12px 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .radio-btn:hover {
+            border-color: var(--accent);
+            color: var(--text);
+        }
+
+        .radio-btn.active {
+            background: rgba(108, 99, 255, 0.1);
+            border-color: var(--accent);
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        .config-hint {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 10px;
+            font-style: italic;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 6px 12px;
+            border-radius: 6px;
+            display: inline-block;
+        }
+
+        /* ── #2.6 Session config badge ─────────────────────────────────────── */
+        #session-config-badge {
+            font-size: 0.75rem;
+            color: var(--muted);
+            background: var(--surface-2);
+            padding: 4px 12px;
+            border-radius: 20px;
+            margin-bottom: 15px;
+            display: inline-block;
+            border: 1px solid var(--border);
+        }
+
+        /* ── #1.5 Advanced settings collapsible ────────────────────────────── */
+        .adv-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: .78rem;
+            color: var(--muted);
+            cursor: pointer;
+            margin-top: 16px;
+            user-select: none;
+        }
+
+        .adv-toggle:hover {
+            color: var(--text);
+        }
+
+        .adv-body {
+            display: none;
+            margin-top: 10px;
+        }
+
+        .adv-body.open {
+            display: block;
+        }
+
+        /* ── #2.2 Avatar states ────────────────────────────────────────────── */
+        .avatar {
+            position: relative;
+            transition: box-shadow .4s;
+        }
+
+        .avatar.agent-speaking {
+            box-shadow: 0 0 0 4px rgba(108, 99, 255, .5), 0 0 20px rgba(108, 99, 255, .3);
+            animation: avatarPulse 1s ease infinite;
+        }
+
+        .avatar.agent-listening {
+            box-shadow: 0 0 0 4px rgba(0, 217, 163, .35);
+        }
+
+        .avatar.agent-thinking {
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, .3);
+        }
+
+        @keyframes avatarPulse {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 4px rgba(108, 99, 255, .5);
+            }
+
+            50% {
+                box-shadow: 0 0 0 8px rgba(108, 99, 255, .12);
+            }
+        }
+
+        /* ── #2.4 SVG arc timer ring ───────────────────────────────────────── */
+        .timer-ring-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .timer-ring-svg {
+            width: 72px;
+            height: 72px;
+        }
+
+        .timer-ring-bg {
+            fill: none;
+            stroke: var(--surface-2);
+            stroke-width: 6;
+        }
+
+        .timer-ring-arc {
+            fill: none;
+            stroke: var(--success);
+            stroke-width: 6;
+            stroke-linecap: round;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+            transition: stroke-dashoffset .5s linear, stroke .5s;
+        }
+
+        .timer-ring-arc.amber {
+            stroke: #f59e0b;
+        }
+
+        .timer-ring-arc.red {
+            stroke: var(--danger);
+            animation: timerPulse 1s ease infinite;
+        }
+
+        .timer-ring-num {
+            font-size: .95rem;
+            font-weight: 700;
+            color: var(--text);
+            text-align: center;
+        }
+
+        .timer-ring-label {
+            font-size: .68rem;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        @keyframes timerPulse {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: .4
+            }
+        }
+
+        /* ── #2.7 Split transcript zones ───────────────────────────────────── */
+        .transcript-split {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .tc-current {
+            background: rgba(108, 99, 255, .07);
+            border: 1px solid rgba(108, 99, 255, .18);
+            border-radius: var(--radius-sm);
+            padding: 12px 14px;
+            min-height: 52px;
+        }
+
+        .tc-label {
+            font-size: .65rem;
+            font-weight: 700;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            margin-bottom: 6px;
+        }
+
+        .tc-text {
+            font-size: .95rem;
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .transcript-history {
+            max-height: 130px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+
+        /* ── #2.8 Your-turn cue ────────────────────────────────────────────── */
+        #your-turn-cue {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 217, 163, .1);
+            border: 1px solid rgba(0, 217, 163, .25);
+            border-radius: var(--radius-sm);
+            padding: 9px 14px;
+            margin-top: 8px;
+            font-size: .88rem;
+            font-weight: 600;
+            color: var(--success);
+            animation: fadeUp .3s ease;
+        }
+
+        #your-turn-cue.on {
+            display: flex;
+        }
+
+        .user-viz-row.listening {
+            outline: 2px solid rgba(0, 217, 163, .4);
+            border-radius: var(--radius-sm);
+        }
+
+        /* ── #2.9 End interview confirmation ───────────────────────────────── */
+        #leave-btn {
+            padding: 10px 18px;
+            font-size: .84rem;
+        }
+
+        #leave-confirm {
+            display: none;
+            margin-top: 10px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 16px;
+            font-size: .85rem;
+        }
+
+        #leave-confirm.on {
+            display: block;
+        }
+
+        #leave-confirm p {
+            margin-bottom: 10px;
+        }
+
+        #leave-confirm .cta-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* ── #3.2 Score band label ─────────────────────────────────────────── */
+        .eval-score-band {
+            font-size: .6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            margin-top: 2px;
+        }
+
+        /* ── #3.8 Answer review accordion ─────────────────────────────────── */
+        .answer-review-toggle {
+            width: 100%;
+            text-align: left;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: .84rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 14px;
+            transition: border-color .2s;
+        }
+
+        .answer-review-toggle:hover {
+            border-color: var(--accent);
+            color: var(--text);
+        }
+
+        .answer-review-body {
+            display: none;
+            margin-top: 8px;
+        }
+
+        .answer-review-body.open {
+            display: block;
+        }
+
+        .ar-item {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 14px;
+            margin-bottom: 8px;
+        }
+
+        .ar-q {
+            font-size: .73rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-bottom: 4px;
+        }
+
+        .ar-answer {
+            font-size: .83rem;
+            color: var(--text);
+            margin-bottom: 6px;
+            line-height: 1.5;
+        }
+
+        .ar-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: .7rem;
+            font-weight: 700;
+        }
+
+        /* ── #3.10 Export buttons ──────────────────────────────────────────── */
+        .export-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .export-btn {
+            padding: 8px 16px;
+            border-radius: var(--radius-sm);
+            font-size: .8rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            transition: border-color .2s;
+        }
+
+        .export-btn:hover {
+            border-color: var(--accent);
+        }
+
+        /* ── #4.2 Keyboard hints ───────────────────────────────────────────── */
+        .kbd-hint {
+            font-size: .65rem;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 1px 5px;
+            color: var(--muted);
+            margin-left: 4px;
+            font-family: monospace;
+        }
+
+        /* ── #6.4 Reconnect overlay ────────────────────────────────────────── */
+        #reconnect-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .85);
+            backdrop-filter: blur(6px);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 14px;
+            text-align: center;
+            padding: 24px;
+        }
+
+        #reconnect-overlay.on {
+            display: flex;
+        }
+
+        #reconnect-overlay .rc-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+        }
+
+        #reconnect-overlay .rc-sub {
+            font-size: .88rem;
+            color: var(--muted);
+        }
+
+        /* ── #4.1 Mobile ───────────────────────────────────────────────────── */
+        @media (max-width: 600px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .eval-two-col {
+                flex-direction: column;
+            }
+
+            .timer-chip {
+                min-width: auto;
+            }
+
+            .meta-row {
+                flex-direction: column;
+            }
+
+            .user-bars {
+                flex-wrap: wrap;
+            }
+
+            .eval-header {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .export-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .steps-strip {
+                flex-wrap: wrap;
+            }
+        }
+
+        /* ── Print / PDF (#3.10) ───────────────────────────────────────────── */
+        @media print {
+            body {
+                background: #fff;
+                color: #000;
+            }
+
+            .card {
+                box-shadow: none;
+                border: 1px solid #ddd;
+            }
+
+            #session-card,
+            #setup-card,
+            .controls,
+            #eval-pending,
+            #answers-card,
+            .export-row,
+            #copy-btn {
+                display: none !important;
+            }
+
+            #evaluation-card {
+                display: block !important;
+            }
+        }
     </style>
+
 </head>
 
 <body>
@@ -1293,9 +1931,27 @@
             <div id="countdown-label">Get ready…</div>
         </div>
 
-        <!-- ── Setup Card ─────────────────────────────────────────────────────── -->
+        <!-- ── Setup Card ──────────────────────────────────────────────────────── -->
         <div class="card" id="setup-card">
-            <p class="card-title">Interview Setup</p>
+            <!-- #1.1 tagline + 3-step strip -->
+            <p class="tagline">AI-powered interviews &middot; Real-time &middot; Privately evaluated</p>
+            <div class="steps-strip">
+                <div class="step">
+                    <div class="step-icon">📝</div>
+                    <span>Fill details</span>
+                </div>
+                <div class="step-arrow">&rsaquo;</div>
+                <div class="step">
+                    <div class="step-icon">🎤</div>
+                    <span>Speak answers</span>
+                </div>
+                <div class="step-arrow">&rsaquo;</div>
+                <div class="step">
+                    <div class="step-icon">📊</div>
+                    <span>Get evaluation</span>
+                </div>
+            </div>
+            <p class="card-title" style="margin-bottom:14px">Interview Setup</p>
             <form id="setup-form">
                 <div class="form-grid">
                     <div>
@@ -1303,33 +1959,89 @@
                         <input id="candidate-name" type="text" placeholder="e.g. Jane Doe" value="" required />
                     </div>
                     <div>
-                        <label for="job-title">Job Title<span class="req">*</span></label>
-                        <input id="job-title" type="text" placeholder="e.g. Senior Python Developer" required />
+                        <label for="job-title-select">Job Title<span class="req">*</span></label>
+                        <select id="job-title-select" onchange="handleRoleSelect(this)" required
+                            style="width:100%;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:.9rem;cursor:pointer">
+                            <option value="" disabled selected>Select a role…</option>
+                            <option value="Software Engineer">Software Engineer</option>
+                            <option value="Frontend Developer">Frontend Developer</option>
+                            <option value="Backend Developer">Backend Developer</option>
+                            <option value="Full Stack Developer">Full Stack Developer</option>
+                            <option value="ML Engineer">ML Engineer</option>
+                            <option value="Data Scientist">Data Scientist</option>
+                            <option value="Data Analyst">Data Analyst</option>
+                            <option value="DevOps Engineer">DevOps Engineer</option>
+                            <option value="Cloud Engineer">Cloud Engineer</option>
+                            <option value="Cybersecurity Analyst">Cybersecurity Analyst</option>
+                            <option value="Mobile Developer">Mobile Developer (iOS/Android)</option>
+                            <option value="Product Manager">Product Manager</option>
+                            <option value="UI/UX Designer">UI/UX Designer</option>
+                            <option value="QA Engineer">QA / Test Engineer</option>
+                            <option value="other">✏️ Other (type your own)…</option>
+                        </select>
+                        <input id="job-title" type="text" placeholder="e.g. Senior Python Developer, LLM Engineer…"
+                            style="display:none;margin-top:8px;width:100%;box-sizing:border-box" />
+                        <div class="field-hint">Questions are tailored to your chosen role &amp; resume</div>
                     </div>
                     <div>
                         <label for="interviewer-name">Interviewer Name</label>
                         <input id="interviewer-name" type="text" placeholder="e.g. Lakshmi" value="Lakshmi" />
                     </div>
-                    <div>
-                        <label for="token-server">Token Server URL</label>
-                        <input id="token-server" type="url" value="http://localhost:7880/token" />
-                    </div>
                     <div class="form-full">
-                        <label for="resume-text">Resume / Background (optional)</label>
+                        <!-- #1.3: clearer label + hint + live counter with color states -->
+                        <label for="resume-text">Resume Summary / Key Skills <span
+                                style="color:var(--muted);font-weight:400">(optional but recommended)</span></label>
                         <textarea id="resume-text"
-                            placeholder="Paste your resume summary or key skills here — the AI will tailor questions to your background…"
+                            placeholder="Paste 2-3 sentences about your background, key skills and recent projects — the AI tailors questions to you…"
                             oninput="updateCharCounter(this)" maxlength="3500"></textarea>
-                        <div class="char-counter" id="resume-counter">0 / 3,000 characters</div>
+                        <div class="field-hint">2–3 sentences works best · Max 3,000 chars</div>
+                        <div class="char-counter" id="resume-counter">0 / 3,000</div>
                     </div>
                 </div>
-                <button class="btn btn-primary btn-full" type="submit" id="start-btn">
+
+                <!-- #2.0: Interview Config (Duration & Difficulty) -->
+                <div class="config-section">
+                    <label class="config-label">Interview Duration</label>
+                    <div class="radio-group" id="duration-group">
+                        <div class="radio-btn" onclick="setDuration('3min', this)">3 min · 3 Q</div>
+                        <div class="radio-btn" onclick="setDuration('5min', this)">5 min · 4 Q</div>
+                        <div class="radio-btn active" onclick="setDuration('10min', this)">10 min · 8 Q</div>
+                        <div class="radio-btn" onclick="setDuration('15min', this)">15 min · 10 Q</div>
+                    </div>
+                </div>
+
+                <div class="config-section">
+                    <label class="config-label">Difficulty Level</label>
+                    <div class="radio-group" id="difficulty-group">
+                        <div class="radio-btn" onclick="setDifficulty('beginner', this)">🟢 Beginner</div>
+                        <div class="radio-btn active" onclick="setDifficulty('intermediate', this)">🟡 Intermediate
+                        </div>
+                        <div class="radio-btn" onclick="setDifficulty('advanced', this)">🔴 Advanced</div>
+                    </div>
+                    <div class="config-hint" id="difficulty-hint">Applied, practical questions · 1–3 years experience
+                    </div>
+                </div>
+
+                <!-- #1.5: advanced settings hidden by default -->
+                <div class="adv-toggle" onclick="toggleAdv(this)">
+                    <span id="adv-arrow">▶</span> ⚙ Advanced Settings
+                </div>
+                <div class="adv-body" id="adv-body">
+                    <label for="token-server" style="margin-top:8px">Token Server URL</label>
+                    <input id="token-server" type="url" value="http://localhost:7880/token" />
+                </div>
+                <button class="btn btn-primary btn-full" type="submit" id="start-btn" style="margin-top:16px">
                     <span>🚀</span> Start Interview
                 </button>
+                <!-- #1.1: privacy note -->
+                <p class="privacy-note">🔒 Your audio is never stored in the cloud</p>
             </form>
         </div>
 
         <!-- ── Live Session Card ───────────────────────────────────────────────── -->
         <div class="card" id="session-card">
+            <!-- #2.6 session config badge -->
+            <div id="session-config-badge" style="display:none"></div>
 
             <!-- progress bar -->
             <div class="progress-container">
@@ -1395,14 +2107,36 @@
                     <div id="q-subtitle" style="display:none"></div>
                     <div class="value" id="q-display">Connecting to agent…</div>
                 </div>
+                <!-- #2.4 SVG arc timer ring (replaces text-only chip) -->
                 <div class="timer-chip" id="timer-chip">
-                    <div class="label">Time Left</div>
-                    <div class="value" id="timer-display">10:00</div>
+                    <div class="timer-ring-wrap">
+                        <svg class="timer-ring-svg" viewBox="0 0 72 72">
+                            <circle class="timer-ring-bg" cx="36" cy="36" r="28" />
+                            <circle class="timer-ring-arc" id="timer-arc" cx="36" cy="36" r="28"
+                                stroke-dasharray="175.9" stroke-dashoffset="0" />
+                        </svg>
+                        <div class="timer-ring-num" id="timer-display">10:00</div>
+                        <div class="timer-ring-label" id="timer-label">Time left</div>
+                    </div>
                 </div>
             </div>
 
+            <!-- #2.1 Countdown Overlay -->
+            <div id="countdown-overlay"
+                style="display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);z-index:100;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--radius);backdrop-filter:blur(4px)">
+                <div
+                    style="font-size:1rem;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:2px">
+                    Interview starting in</div>
+                <div id="countdown-num"
+                    style="font-size:6rem;font-weight:800;color:var(--accent);text-shadow:0 0 30px var(--accent-glow)">5
+                </div>
+            </div>
+
+            <!-- #2.8 Your-turn cue -->
+            <div id="your-turn-cue">🎤 Your turn &mdash; speak your answer</div>
+
             <!-- user mic visualizer -->
-            <div class="user-viz-row">
+            <div class="user-viz-row" id="user-viz-row">
                 <div class="user-avatar">🎤</div>
                 <div style="flex:1">
                     <div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px">You</div>
@@ -1430,17 +2164,35 @@
                 </button>
             </div>
 
-            <!-- transcript -->
+            <!-- #2.7 Split transcript zones -->
             <p class="card-title">Live Transcript</p>
-            <div class="transcript-box" id="transcript">
-                <span class="placeholder">Agent will begin speaking shortly…</span>
+            <div class="transcript-split">
+                <!-- top: current agent question (large, always visible) -->
+                <div class="tc-current" id="tc-current">
+                    <div class="tc-label">🤖 Interviewer</div>
+                    <div class="tc-text" id="tc-text">Agent will begin speaking shortly…</div>
+                </div>
+                <!-- bottom: scrollable conversation history -->
+                <div class="transcript-history transcript-box" id="transcript"></div>
             </div>
 
             <!-- controls -->
             <div class="controls" style="margin-top:16px">
                 <!-- UX-5: pause -->
                 <button id="pause-btn" onclick="togglePause()">⏸ Pause</button>
-                <button class="btn btn-danger" id="leave-btn" style="padding:12px 20px">⏹ End Interview</button>
+                <!-- #2.9: end interview with confirmation -->
+                <button class="btn btn-danger" id="leave-btn" style="padding:10px 18px;font-size:.84rem"
+                    onclick="confirmLeave()">⏹ End Interview <span class="kbd-hint">Esc</span></button>
+            </div>
+            <!-- #2.9 inline confirmation panel -->
+            <div id="leave-confirm">
+                <p>⚠ End the interview? Your answers so far will be saved.</p>
+                <div class="cta-row">
+                    <button class="btn btn-danger" onclick="leaveRoom()" style="padding:8px 16px;font-size:.83rem">Yes,
+                        end it</button>
+                    <button onclick="cancelLeave()"
+                        style="padding:8px 16px;font-size:.83rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);cursor:pointer">Cancel</button>
+                </div>
             </div>
         </div>
 
@@ -1457,16 +2209,25 @@
             <div class="skel" style="width:50%"></div>
         </div>
 
-        <!-- ── Answers Log Card ────────────────────────────────────────────────── -->
+        <!-- ── Answers Log Card ──────────────────────────────────────────────────── -->
         <div class="card" id="answers-card" style="display:none">
-            <p class="card-title">Interview Transcript (<span id="answer-count">0</span> answers)</p>
+            <p class="card-title">📝 Live Q&amp;A Log (<span id="answer-count">0</span> answers saved)</p>
+            <p style="font-size:.8rem;color:var(--muted);margin:-8px 0 12px">Updated in real-time as you answer each
+                question</p>
             <div class="answer-list" id="answer-list">
                 <p style="color:var(--muted);font-size:0.88rem">No answers captured yet.</p>
             </div>
         </div>
 
         <!-- ── Evaluation Card (shown after interview ends + eval received) ── -->
-        <div class="card" id="evaluation-card" style="display:none">
+        <div class="card" id="evaluation-card" style="display:none;opacity:0;transition:opacity .15s">
+            <!-- #3.10 Export row at top -->
+            <div class="export-row">
+                <button class="export-btn" onclick="downloadPDF()">📄 Download PDF</button>
+                <button class="export-btn" onclick="copyResults()">📋 Copy Summary</button>
+                <button class="btn btn-primary" onclick="restartInterview()" style="padding:8px 16px;font-size:.8rem">🔄
+                    New Interview</button>
+            </div>
             <div class="eval-header">
                 <div class="eval-score-wrap">
                     <svg class="eval-ring" viewBox="0 0 120 120">
@@ -1475,8 +2236,10 @@
                             stroke-dashoffset="314" />
                     </svg>
                     <div class="eval-score-center">
-                        <div class="eval-score-num" id="eval-score-num">—</div>
+                        <div class="eval-score-num" id="eval-score-num">&mdash;</div>
                         <div class="eval-score-label">/ 10</div>
+                        <!-- #3.2 score band label -->
+                        <div class="eval-score-band" id="eval-score-band"></div>
                     </div>
                 </div>
                 <div class="eval-header-info">
@@ -1485,6 +2248,9 @@
                     <div class="eval-stat-row" id="eval-stat-row"></div>
                 </div>
             </div>
+
+            <!-- #3.7 Final overall feedback FIRST (most actionable) -->
+            <div class="eval-final-box" id="eval-final"></div>
 
             <div class="eval-section">
                 <div class="eval-section-title">🎯 Skill Assessment</div>
@@ -1526,17 +2292,23 @@
                 <div class="eval-confidence" id="eval-confidence"></div>
             </div>
 
-            <div class="eval-final-box" id="eval-final"></div>
-
-            <div style="text-align:center;margin-top:20px">
-                <!-- UX-10: copy results -->
-                <button id="copy-btn" onclick="copyResults()">📋 Copy Results</button>
-                <button class="btn btn-primary" onclick="restartInterview()">🔄 Start New Interview</button>
-            </div>
+            <!-- #3.8 Answer review accordion -->
+            <button class="answer-review-toggle" onclick="toggleAnswerReview(this)">
+                📋 Review Your Answers <span style="float:right">▶</span>
+            </button>
+            <div class="answer-review-body" id="answer-review-body"></div>
         </div>
 
     </div><!-- .app -->
 
+    <!-- #6.4 Reconnect overlay -->
+    <div id="reconnect-overlay">
+        <div class="spin"></div>
+        <div class="rc-title" id="rc-title">Connection lost — reconnecting…</div>
+        <div class="rc-sub" id="rc-sub">Attempt 1 of 3 &middot; your answers are safe</div>
+        <button class="btn btn-primary" id="rc-manual-btn" style="display:none" onclick="manualReconnect()">🔄 Try to
+            Reconnect</button>
+    </div>
     <!-- hidden audio element for agent voice -->
     <audio id="agent-audio" autoplay playsinline style="display:none"></audio>
 
@@ -1544,13 +2316,20 @@
         // ════════════════════════════════════════════════════════════════════════════
         // CONSTANTS
         // ════════════════════════════════════════════════════════════════════════════
-        const INTERVIEW_DURATION_S = 140;  // must match Python INTERVIEW_DURATION_S
+        const DURATION_MAP = { "3min": 180, "5min": 300, "10min": 600, "15min": 900 };
+        const QUESTION_COUNT_MAP = { "3min": 3, "5min": 4, "10min": 8, "15min": 10 };
+
+        let INTERVIEW_DURATION_S = 600;  // dynamic, updated on start
         // Room name is now generated server-side (unique per session — BUG-T2 fix).
         // The room is embedded in the JWT; browser doesn't need a ROOM_NAME constant.
 
         // ════════════════════════════════════════════════════════════════════════════
         // STATE
         // ════════════════════════════════════════════════════════════════════════════
+        let selectedDuration = "10min";
+        let selectedDifficulty = "intermediate";
+        let sessionDifficulty = "intermediate"; // stored for final eval view
+
         let room = null;
         let micTrack = null;
         let audioCtx = null;
@@ -1583,6 +2362,11 @@
         let userAnswerBuffer = [];  // raw user STT fragments accumulating
         let currentQuestion = "";  // the question the user is currently answering
 
+        // #6.5: Toast state
+        let toastQueue = [];
+        let activeToasts = 0;
+        const MAX_TOASTS = 3;
+
         // ════════════════════════════════════════════════════════════════════════════
         // UTILS
         // ════════════════════════════════════════════════════════════════════════════
@@ -1590,15 +2374,48 @@
         function $id(id) { return document.getElementById(id); }
 
         function toast(msg, type = "info") {
+            toastQueue.push({ msg, type });
+            processToastQueue();
+        }
+
+        function processToastQueue() {
+            const container = $id("toasts");
+
+            // If we're at capacity, dismiss the oldest visible toast to make room
+            if (activeToasts >= MAX_TOASTS && toastQueue.length > 0) {
+                const oldest = container.querySelector(".toast:not(.dismissing)");
+                if (oldest) dismissToast(oldest);
+            }
+
+            while (activeToasts < MAX_TOASTS && toastQueue.length > 0) {
+                const { msg, type } = toastQueue.shift();
+                createToast(msg, type);
+            }
+        }
+
+        function createToast(msg, type) {
             const icons = { info: "ℹ️", success: "✅", error: "❌", warning: "⚠️" };
             const el = document.createElement("div");
-            el.className = "toast";
+            el.className = `toast ${type}`;
             el.innerHTML = `<span>${icons[type] || icons.info}</span><span>${msg}</span>`;
             $id("toasts").appendChild(el);
+            activeToasts++;
+
+            const timeoutId = setTimeout(() => dismissToast(el), 4500);
+            el.dataset.timeoutId = timeoutId;
+        }
+
+        function dismissToast(el) {
+            if (el.classList.contains("dismissing")) return;
+            el.classList.add("dismissing");
+            clearTimeout(el.dataset.timeoutId);
+
+            // Slide out then remove
             setTimeout(() => {
-                el.style.animation = "fadeOut 0.4s ease forwards";
-                setTimeout(() => el.remove(), 400);
-            }, 4500);
+                el.remove();
+                activeToasts--;
+                processToastQueue(); // Check if there are queued toasts
+            }, 300);
         }
 
         function setBadge(text, cls) {
@@ -1611,6 +2428,29 @@
             $id("progress-fill").style.width = pct + "%";
             $id("progress-pct").textContent = Math.round(pct) + "%";
             if (label) $id("progress-text").textContent = label;
+        }
+
+        function setDuration(val, el) {
+            selectedDuration = val;
+            $id("duration-group").querySelectorAll(".radio-btn").forEach(b => b.classList.remove("active"));
+            el.classList.add("active");
+        }
+
+        function setDifficulty(val, el) {
+            selectedDifficulty = val;
+            const hints = {
+                beginner: "Foundational questions · No jargon · Great for students",
+                intermediate: "Applied, practical questions · 1–3 years experience",
+                advanced: "System design · Architecture · Trade-off reasoning"
+            };
+            $id("difficulty-group").querySelectorAll(".radio-btn").forEach(b => b.classList.remove("active"));
+            el.classList.add("active");
+            $id("difficulty-hint").textContent = hints[val];
+        }
+
+        function capitalize(s) {
+            if (!s) return "";
+            return s.charAt(0).toUpperCase() + s.slice(1);
         }
 
         // #1.4: Sequential start-button loading states
@@ -1688,9 +2528,44 @@
         function updateCharCounter(el) {
             const n = el.value.length;
             const c = $id('resume-counter');
-            c.textContent = n.toLocaleString() + ' / 3,000 characters';
-            c.className = 'char-counter' + (n > 3000 ? ' over' : n > 2500 ? ' warn' : '');
-            if (n === 2501) toast('Resume text is long — it will be trimmed to 3,000 chars.', 'warning');
+            c.textContent = n.toLocaleString() + ' / 3,000';
+            // #1.3 color states
+            if (n > 3000) { c.className = 'char-counter limit'; }
+            else if (n > 2500) { c.className = 'char-counter warn'; }
+            else { c.className = 'char-counter'; }
+            if (n === 2501) toast('Resume text is getting long — will be trimmed to 3,000 chars.', 'warning');
+        }
+
+        // Dropdown role handler — show text input only for 'Other'
+        function handleRoleSelect(sel) {
+            const customInput = $id('job-title');
+            if (sel.value === 'other') {
+                customInput.style.display = 'block';
+                customInput.required = true;
+                customInput.focus();
+            } else {
+                customInput.style.display = 'none';
+                customInput.required = false;
+                customInput.value = sel.value;  // sync hidden input
+            }
+        }
+
+        // #1.2: role chip fill — now drives the select
+        function pickRole(role) {
+            const sel = $id('job-title-select');
+            for (const opt of sel.options) {
+                if (opt.value === role) { sel.value = role; break; }
+            }
+            $id('job-title').value = role;
+            $id('job-title').style.display = 'none';
+        }
+
+        // #1.5: advanced settings toggle
+        function toggleAdv(el) {
+            const body = $id('adv-body');
+            const arrow = $id('adv-arrow');
+            const open = body.classList.toggle('open');
+            arrow.textContent = open ? '▼' : '▶';
         }
 
         // UX-3: questions sidebar helpers
@@ -1773,17 +2648,23 @@
         // ════════════════════════════════════════════════════════════════════════════
 
         function appendTranscript(speaker, text) {
-            if (firstMsg) { transcriptEl.innerHTML = ""; firstMsg = false; }
+            if (firstMsg) { transcriptEl.innerHTML = ''; firstMsg = false; }
 
-            const seg = document.createElement("div");
-            seg.className = "t-segment";
+            // #2.7: update the large current-question display zone
+            if (speaker === 'agent') {
+                const tcEl = $id('tc-text');
+                if (tcEl) tcEl.textContent = text;
+            }
 
-            const who = speaker === "agent" ? "🤖 Interviewer" : "🎤 You";
-            const cls = speaker === "agent" ? "t-agent" : "t-user";
+            const seg = document.createElement('div');
+            seg.className = 't-segment';
+            const who = speaker === 'agent' ? '\ud83e\udd16 Interviewer' : '\ud83c\udfa4 You';
+            const cls = speaker === 'agent' ? 't-agent' : 't-user';
             seg.innerHTML = `<div class="${cls}">${who}</div><div>${escHtml(text)}</div>`;
             transcriptEl.appendChild(seg);
             transcriptEl.scrollTop = transcriptEl.scrollHeight;
         }
+
 
         function escHtml(t) {
             return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1793,8 +2674,10 @@
         // ANSWERS LOG
         // ════════════════════════════════════════════════════════════════════════════
 
-        function logAnswer(questionText, answerText) {
+        function logAnswer(questionText, answerText, qNum, wordCount) {
             answerCount++;
+            const displayNum = qNum || answerCount;
+            const wCount = wordCount || answerText.split(/\s+/).length;
             $id("answer-count").textContent = answerCount;
             $id("answers-card").style.display = "block";
 
@@ -1803,10 +2686,13 @@
 
             const item = document.createElement("div");
             item.className = "answer-item";
+            item.id = `answer-item-${displayNum}`;
             item.innerHTML = `
-    <div class="a-q">Answer ${answerCount}</div>
-    <div class="a-text" style="color:var(--muted);font-size:0.78rem;margin-bottom:4px">${escHtml(questionText)}</div>
-    <div class="a-text">${escHtml(answerText)}</div>`;
+    <div class="a-num">Q${displayNum}</div>
+    <div class="a-question">❓ ${escHtml(questionText || 'Question ' + displayNum)}</div>
+    <div class="a-label">Your Answer</div>
+    <div class="a-text">${escHtml(answerText)}</div>
+    <div class="a-meta">📝 ${wCount} words captured</div>`;
             list.appendChild(item);
         }
 
@@ -1816,18 +2702,36 @@
 
         function startTimer() {
             startedAt = Date.now();
+            const ARC_FULL = 175.9;  // 2*PI*28 for r=28
             timerInt = setInterval(() => {
                 const elapsed = (Date.now() - startedAt) / 1000;
                 const left = Math.max(0, INTERVIEW_DURATION_S - elapsed);
+                const pct = left / INTERVIEW_DURATION_S;
                 const m = Math.floor(left / 60);
                 const s = Math.floor(left % 60);
-                $id("timer-display").textContent = `${m}:${String(s).padStart(2, "0")}`;
-                $id("timer-chip").classList.toggle("warning", left <= 30);
-                setProgress((elapsed / INTERVIEW_DURATION_S) * 100, `Interview in progress`);
-                // LOGIC-H4: at timer=0 show 95% + "Wrapping up" — agent still needs
-                // 4-8 s to deliver goodbye, score, and disconnect. Full 100% only fires
-                // in ParticipantDisconnected handler.
-                if (left <= 0) { clearInterval(timerInt); setProgress(95, "Wrapping up\u2026"); }
+
+                // #2.4: Update SVG arc
+                const arc = $id('timer-arc');
+                if (arc) {
+                    arc.style.strokeDashoffset = ARC_FULL * (1 - pct);
+                    arc.className = 'timer-ring-arc' +
+                        (pct < .15 ? ' red' : pct < .33 ? ' amber' : '');
+                }
+                // #2.4: human-readable label
+                const labelEl = $id('timer-label');
+                if (m >= 2) {
+                    $id('timer-display').textContent = `${m}:${String(s).padStart(2, '0')}`;
+                    if (labelEl) labelEl.textContent = 'Time left';
+                } else if (m === 1) {
+                    $id('timer-display').textContent = `${m}:${String(s).padStart(2, '0')}`;
+                    if (labelEl) labelEl.textContent = '\u26a0 1 min left';
+                } else {
+                    $id('timer-display').textContent = `0:${String(s).padStart(2, '0')}`;
+                    if (labelEl) labelEl.textContent = '\ud83d\udd34 Ending soon';
+                }
+                $id('timer-chip').classList.toggle('warning', left <= 30);
+                setProgress((elapsed / INTERVIEW_DURATION_S) * 100, 'Interview in progress');
+                if (left <= 0) { clearInterval(timerInt); setProgress(95, 'Wrapping up\u2026'); }
             }, 500);
         }
 
@@ -1867,7 +2771,9 @@
         // CONNECT  to LiveKit room
         // ════════════════════════════════════════════════════════════════════════════
 
-        async function connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName) {
+        async function connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName, duration, difficulty) {
+            // #6.4: save params for reconnect
+            window._lastConnectParams = { url: tokenServerUrl, candidate, jobTitle, resumeText, interviewer: interviewerName, duration, difficulty };
             setBadge("Connecting…", "badge-idle");
             setProgress(10, "Requesting access token…");
 
@@ -1889,6 +2795,8 @@
                         resume_text: resumeText,
                         candidate,
                         interviewer: interviewerName,
+                        duration: duration,       // #2.0
+                        difficulty: difficulty    // #2.0
                     }),
                 });
                 if (!resp.ok) throw new Error(`Token server returned ${resp.status}`);
@@ -1955,15 +2863,10 @@
                 connected = false;
                 clearInterval(timerInt);
                 cancelAnimationFrame(animFrame);
-                // If it was a clean close by the agent (timer ended), stay on results screen.
-                // If user manually left, reset to setup.
                 if (!interviewCompleted) {
-                    setBadge("Disconnected", "badge-idle");
-                    setProgress(100, "Session ended");
-                    toast("Session ended", "info");
-                    $id("session-card").style.display = "none";
-                    $id("setup-card").style.display = "block";
-                    $id("start-btn").disabled = false;
+                    setBadge('Disconnected', 'badge-idle');
+                    // #6.4: attempt reconnect instead of just resetting
+                    handleDisconnect();
                 }
             });
 
@@ -1999,10 +2902,14 @@
                     const audioEl = $id('agent-audio');
                     track.attach(audioEl);
                     $id('agent-name').textContent = participant.name || 'AI Interviewer';
-                    $id('agent-status').textContent = 'Speaking…';
+                    // #2.2 avatar state — clean classes
+                    $id('agent-avatar').className = 'avatar agent-speaking';
+                    $id('agent-status').textContent = 'Speaking\u2026';
+                    $id('your-turn-cue').classList.remove('on');
+                    $id('user-viz-row').classList.remove('listening');
                     $id('agent-bars').classList.remove('idle');
-                    $id('agent-avatar').classList.add('speaking');
                     setProgress(100, 'Interview in progress');
+
                     // UX-9: agent audio volume meter
                     try {
                         if (!agentAudioCtx) {
@@ -2053,6 +2960,22 @@
                 try {
                     const msg = JSON.parse(new TextDecoder().decode(payload));
 
+                    // PHASE 1: STEP 20 - Sync configuration from agent
+                    if (msg.type === 'session_config') {
+                        // BUG-1 FIX: Do NOT overwrite selectedDuration or selectedDifficulty
+                        // here, because it creates a mismatch with the user's DOM radio buttons
+                        // and causes stale values on subsequent reconnects or restarts.
+                        sessionDifficulty = msg.difficulty;
+                        totalQuestions = msg.total_questions;
+                        INTERVIEW_DURATION_S = msg.interview_seconds;
+
+                        // Force UI to sync with reality
+                        const badge = $id("session-config-badge");
+                        badge.style.display = "inline-block";
+                        badge.textContent = `\u23f1\ufe0f ${msg.duration}  \u00b7  ${capitalize(msg.difficulty)}  \u00b7  ${totalQuestions} Questions`;
+                        renderProgressDots(answeredCount, totalQuestions);
+                    }
+
                     // Evaluation JSON sent at end of interview
                     if (msg.type === 'evaluation' && msg.data) {
                         renderEvaluation(msg.data);
@@ -2077,6 +3000,20 @@
                     if (msg.type === 'compiling') {
                         toast('\ud83d\udcca Compiling your responses\u2026', 'info');
                         $id('agent-status').textContent = 'Compiling results\u2026';
+                        $id('agent-avatar').className = 'avatar agent-thinking';
+                    }
+
+                    // #2.10: answer saved confirmation
+                    if (msg.type === 'answer_saved') {
+                        toast(`✅ Answer ${msg.q_num} saved`, 'success');
+                    }
+
+                    // answer_data: authoritative Q&A from backend for live display
+                    if (msg.type === 'answer_data') {
+                        logAnswer(msg.question, msg.answer, msg.q_num, msg.word_count);
+                        // Scroll the answers card into view
+                        const ac = $id('answers-card');
+                        if (ac) ac.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }
 
                 } catch (_) { /* non-JSON data \u2014 ignore */ }
@@ -2130,16 +3067,37 @@
                         // 1200 ms without a new segment = agent turn is complete
                         agentTurnTimer = setTimeout(onAgentTurnComplete, 1200);
                     } else {
-                        // UX-2: show thinking dots after user finishes speaking
+                        // User speech — #2.2 + #2.8
+                        $id('agent-avatar').className = 'avatar agent-listening';
                         $id('agent-status').textContent = 'Listening\u2026';
                         $id('agent-bars').classList.add('idle');
-                        $id('agent-avatar').classList.remove('speaking');
                         $id('thinking-dots').classList.add('on');
+                        $id('your-turn-cue').classList.remove('on');
+                        $id('user-viz-row').classList.add('listening');
                         appendTranscript('user', seg.text);
                         userAnswerBuffer.push(seg.text);
                     }
                 }
             });
+            // #2.8: show your-turn cue after agent finishes speaking
+            // Piggy-back on onAgentTurnComplete — add cue after 300ms delay
+            const _origOnAgentTurnComplete = onAgentTurnComplete;
+            // (already defined via let above; extend it inline)
+            const _origRef = onAgentTurnComplete;
+            onAgentTurnComplete = function () {
+                _origRef();
+                // After agent finishes talking, update avatar + show your-turn
+                setTimeout(() => {
+                    if (!interviewCompleted) {
+                        $id('agent-avatar').className = 'avatar agent-idle';
+                        $id('agent-status').textContent = 'Listening\u2026';
+                        $id('your-turn-cue').classList.add('on');
+                        $id('user-viz-row').classList.add('listening');
+                        const bars = $id('agent-bars');
+                        if (bars) bars.classList.add('idle');
+                    }
+                }, 300);
+            };
 
             // Active speakers
             room.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -2215,9 +3173,8 @@
             if (userAnswerBuffer.length === 0) return;
             const combined = userAnswerBuffer.join(" ").replace(/\s+/g, " ").trim();
             userAnswerBuffer = [];
-            if (combined.split(/\s+/).length >= 3) {  // at least 3 words
-                logAnswer(currentQuestion, combined);
-            }
+            // BUG-1/QA FIX: Removed local logAnswer() call here to prevent
+            // dual-logging (backend also sends 'answer_data' which calls logAnswer).
         }
 
         // ════════════════════════════════════════════════════════════════════════════
@@ -2240,9 +3197,13 @@
         }
 
         async function restartInterview() {
-            // LOGIC-H5 FIX: fully disconnect before resetting. Without this,
-            // the old room object stays live and a second Start creates a second
-            // concurrent room connection alongside the first.
+            // FIX 7: fully reset all state flags
+            answerCount = 0;
+            firstMsg = true;
+            interviewCompleted = false;
+            reconnectAttempts = 0;
+
+            // LOGIC-H5 FIX...
             if (room) {
                 try {
                     flushUserAnswerBuffer();
@@ -2296,7 +3257,99 @@
             }
         });
 
-        $id("leave-btn").addEventListener("click", () => leaveRoom());
+        // #2.9: confirm/cancel leave
+        function confirmLeave() {
+            $id('leave-confirm').classList.toggle('on');
+        }
+        function cancelLeave() {
+            $id('leave-confirm').classList.remove('on');
+        }
+        // Remove old direct listener (button now uses onclick=confirmLeave)
+
+        // #4.2: keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            // M = toggle mic (during session only)
+            if (e.key === 'm' || e.key === 'M') {
+                if ($id('session-card').style.display !== 'none' && micTrack) {
+                    $id('mic-btn').click();
+                }
+            }
+            // Escape = end interview confirmation
+            if (e.key === 'Escape') {
+                if ($id('session-card').style.display !== 'none') {
+                    confirmLeave();
+                }
+            }
+        });
+
+        // #2.12: tab-switch / focus loss handler
+        let tabSwitchCount = 0;
+        let pausedByTab = false;
+        let tabHideAt = null;
+        document.addEventListener('visibilitychange', () => {
+            if (!room) return;
+            if (document.hidden) {
+                tabHideAt = Date.now();
+                // pause timer silently
+                if (!isPaused && timerInt) {
+                    clearInterval(timerInt);
+                    pauseOffset += (Date.now() - (pausedAt || startedAt)) / 1000;
+                    pausedByTab = true;
+                }
+            } else {
+                tabSwitchCount++;
+                const away = tabHideAt ? Math.round((Date.now() - tabHideAt) / 1000) : 0;
+                if (pausedByTab) {
+                    pausedByTab = false;
+                    pausedAt = Date.now();
+                    startTimer();
+                }
+                if (away > 60) {
+                    toast('⚠ You were away too long — question may have advanced.', 'warning');
+                } else {
+                    toast(`⚠ You switched tabs during the interview (${tabSwitchCount}x). Stay focused!`, 'warning');
+                }
+            }
+        });
+
+        // #6.4: reconnect overlay logic
+        let reconnectAttempts = 0;
+        const MAX_RECONNECT = 3;
+        const RECONNECT_BACKOFF_MS = 3000;
+
+        async function handleDisconnect() {
+            if (interviewCompleted) return;  // normal end — no reconnect needed
+            reconnectAttempts++;
+            if (reconnectAttempts > MAX_RECONNECT) {
+                $id('rc-title').textContent = 'Disconnected — could not reconnect.';
+                $id('rc-sub').textContent = 'Your answers have been saved.';
+                $id('rc-manual-btn').style.display = 'block';
+                return;
+            }
+            const overlay = $id('reconnect-overlay');
+            overlay.classList.add('on');
+            $id('rc-title').textContent = 'Connection lost — reconnecting…';
+            $id('rc-sub').textContent = `Attempt ${reconnectAttempts} of ${MAX_RECONNECT} · your answers are safe`;
+            await new Promise(r => setTimeout(r, RECONNECT_BACKOFF_MS));
+            try {
+                // Re-use last connection params stored on window
+                if (window._lastConnectParams) {
+                    const p = window._lastConnectParams;
+                    await connectToRoom(p.url, p.candidate, p.jobTitle, p.resumeText, p.interviewer, p.duration, p.difficulty);
+                    overlay.classList.remove('on');
+                    reconnectAttempts = 0;
+                    toast('Reconnected! Continuing…', 'success');
+                }
+            } catch (e) {
+                handleDisconnect();  // retry recursively up to MAX_RECONNECT
+            }
+        }
+
+        async function manualReconnect() {
+            reconnectAttempts = 0;
+            $id('rc-manual-btn').style.display = 'none';
+            await handleDisconnect();
+        }
 
         // ════════════════════════════════════════════════════════════════════════════
         // FORM SUBMIT
@@ -2305,13 +3358,16 @@
         $id("setup-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             const candidate = $id("candidate-name").value.trim();
-            const jobTitle = $id("job-title").value.trim();
+            // Read job title from dropdown; fallback to custom text input for 'Other'
+            const sel = $id('job-title-select');
+            const customTitle = $id('job-title').value.trim();
+            const jobTitle = (sel.value === 'other' || sel.value === '') ? customTitle : sel.value;
             const resumeText = $id("resume-text").value.trim();
             const interviewerName = $id("interviewer-name").value.trim() || "Lakshmi";
             const tokenServerUrl = $id("token-server").value.trim();
 
             if (!candidate || !jobTitle) {
-                toast("Please fill in your name and job title.", "warning");
+                toast("Please fill in your name and select a job title.", "warning");
                 return;
             }
 
@@ -2319,6 +3375,18 @@
             setStartBtnState('requesting');
             $id('setup-card').style.display = 'none';
             $id('session-card').style.display = 'block';
+
+            // #2.0: Read config values correctly
+            const duration = selectedDuration;
+            const difficulty = selectedDifficulty;
+            INTERVIEW_DURATION_S = DURATION_MAP[duration] || 600;
+            totalQuestions = QUESTION_COUNT_MAP[duration] || 5;
+            sessionDifficulty = difficulty;
+
+            // #2.6: Update session config badge
+            const badge = $id("session-config-badge");
+            badge.style.display = "inline-block";
+            badge.textContent = `\u23f1\ufe0f ${duration}  \u00b7  ${capitalize(difficulty)}  \u00b7  ${totalQuestions} Questions`;
 
             // Reset UI state
             firstMsg = true; answerCount = 0; micMuted = false; interviewCompleted = false;
@@ -2332,7 +3400,7 @@
             $id('q-sidebar').innerHTML = '';
             $id('q-sidebar').style.display = 'none';
             $id('q-sidebar-count').textContent = '0';
-            $id('q-sidebar-btn').textContent = '\ud83d\udccb Questions Asked: 0';
+            // Don't set textContent on the button itself as it destroys the inner span!
             transcriptEl.innerHTML = '<span class="placeholder">Agent will begin speaking shortly\u2026</span>';
             $id('answer-list').innerHTML = '<p style="color:var(--muted);font-size:.88rem">No answers captured yet.</p>';
             $id('answers-card').style.display = 'none';
@@ -2342,7 +3410,12 @@
             $id('q-display').textContent = 'Generating questions for ' + jobTitle + '\u2026';
             $id('q-subtitle').style.display = 'none';
             $id('q-dots').innerHTML = '';
-            $id('timer-display').textContent = '2:00';
+
+            // #2.6: Initial progress dots
+            renderProgressDots(0, totalQuestions);
+
+            const timerMins = Math.floor(INTERVIEW_DURATION_S / 60);
+            $id('timer-display').textContent = `${timerMins}:00`;
             $id('mic-btn').className = 'mic-btn on';
             $id('mic-label').textContent = 'Live';
             $id('pause-btn').textContent = '\u23f8 Pause';
@@ -2350,7 +3423,7 @@
 
             try {
                 setStartBtnState('connecting');   // #1.4
-                await connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName);
+                await connectToRoom(tokenServerUrl, candidate, jobTitle, resumeText, interviewerName, duration, difficulty);
                 setStartBtnState('generating');   // #1.4: room up, agent generating Qs
             } catch (err) {
                 console.error('[CONNECT ERROR]', err);
@@ -2379,35 +3452,96 @@
         }
 
         function levelBadge(level, label) {
-            const cls = (level || "").toLowerCase();
-            const col = cls === "low" ? "var(--danger)" : cls === "medium" ? "#f59e0b" : "var(--success)";
-            return `<span class="eval-level-chip" style="border-color:${col};color:${col}">${label}: ${level || "—"}</span>`;
+            const cls = (level || '').toLowerCase();
+            const col = cls === 'low' ? 'var(--danger)' : cls === 'medium' ? '#f59e0b' : 'var(--success)';
+            // #3.3: friendlier hire readiness labels
+            const hireMap = {
+                'not ready': 'Keep Practicing',
+                'entry-level ready': 'Junior Level',
+                'mid-level ready': 'Mid-Senior Level',
+                'undetermined': 'Needs More Data',
+            };
+            const disp = label === 'Hire'
+                ? (hireMap[cls] || level || '\u2014')
+                : (level || '\u2014');
+            return `<span class="eval-level-chip" style="border-color:${col};color:${col}">${label}: ${disp}</span>`;
         }
 
+        // #3.8: build answer review accordion
+        function buildAnswerReview(ev) {
+            const body = $id('answer-review-body');
+            if (!body) return;
+            const answers = ev.individual_answers || ev.answers || [];
+            if (!answers.length) {
+                body.innerHTML = '<p style="color:var(--muted);font-size:.83rem;padding:8px">No individual answers available.</p>';
+                return;
+            }
+            body.innerHTML = answers.map((a, i) => {
+                const s = parseInt(a.score) || 0;
+                const col = s < 4 ? '#ff5c6e' : s < 7 ? '#f59e0b' : '#00d9a3';
+                return `<div class="ar-item">
+                    <div class="ar-q">Q${i + 1}: ${escHtml(a.question || '')}</div>
+                    <div class="ar-answer">${escHtml(a.answer || a.asr_text || '(no answer recorded)')}</div>
+                    <span class="ar-badge" style="background:${col}22;color:${col};border:1px solid ${col}44">${s}/10</span>
+                    ${a.notes ? `<span style="font-size:.75rem;color:var(--muted);margin-left:8px">${escHtml(a.notes)}</span>` : ''}
+                </div>`;
+            }).join('');
+        }
+
+        // #3.8: accordion open/close
+        function toggleAnswerReview(btn) {
+            const body = $id('answer-review-body');
+            const open = body.classList.toggle('open');
+            btn.querySelector('span').textContent = open ? '\u25bc' : '\u25b6';
+        }
+
+        // #3.10: print-to-PDF
+        function downloadPDF() { window.print(); }
+
+
         function renderEvaluation(ev) {
-            currentEvalData = ev;                         // UX-10: store for copy
-            evalReceived = true;                          // UX-7: mark eval as received
-            $id('eval-pending').style.display = 'none';  // UX-7: dismiss skeleton (if shown)
+            currentEvalData = ev;
+            evalReceived = true;
+            $id('eval-pending').style.display = 'none';
+            // #3.8: build answer review from captured data
+            buildAnswerReview(ev);
             const card = $id('evaluation-card');
             card.style.display = 'block';
-            setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+            // #3.1: fade-in reveal
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => { card.style.opacity = '1'; });
+            });
+            setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
             toast('\ud83d\udcca Your evaluation is ready!', 'success');
 
             const overall = ev.overall_evaluation || {};
             const meta = ev.interview_metadata || {};
 
-            // ── Score ring: animate from 0 (UX-8) ─────────────────────────────────
+            // ── Score ring: animate from 0 ─────────────────────────────────────────
             const score = parseFloat(overall.final_score) || 0;
             const circumference = 2 * Math.PI * 50;
             const ring = $id('eval-ring-fill');
             ring.style.strokeDasharray = circumference;
-            ring.style.strokeDashoffset = circumference;   // start at 0%
+            ring.style.strokeDashoffset = circumference;
             ring.style.stroke = scoreColor(score);
-            setTimeout(() => {                             // trigger CSS transition
+            setTimeout(() => {
                 ring.style.strokeDashoffset = circumference - (score / 10) * circumference;
             }, 120);
 
-            // ── Score number count-up (UX-8) ───────────────────────────────────────
+            // #3.2: score band label
+            const band = $id('eval-score-band');
+            const bandData = score < 4 ? ['Needs Work', '#ff5c6e']
+                : score < 6 ? ['Average', '#f59e0b']
+                    : score < 8 ? ['Good', '#a0e4c0']
+                        : ['Excellent', '#00d9a3'];
+            band.textContent = bandData[0];
+            band.style.color = bandData[1];
+            setTimeout(() => {
+                $id('eval-verdict').style.opacity = '0';
+                setTimeout(() => { $id('eval-verdict').style.transition = 'opacity .2s'; $id('eval-verdict').style.opacity = '1'; }, 200);
+            }, 900);  // verdict appears after ring
+
+            // ── Score count-up ────────────────────────────────────────────────────
             const numEl = $id('eval-score-num');
             numEl.textContent = '0.0';
             let cur = 0;
@@ -2417,7 +3551,10 @@
                 if (cur >= score) clearInterval(numTimer);
             }, 50);
 
-            // ── Verdict ────────────────────────────────────────────────────────────
+            // Store the hire readiness label from backend
+            const hireLabel = overall.hire_readiness_label || "Assessment Complete";
+
+            // ── Verdict ──────────────────────────────────────────────────────────
             const verdictEl = $id('eval-verdict');
             verdictEl.textContent = overall.verdict || '\u2014';
             verdictEl.style.color = scoreColor(score);
@@ -2427,11 +3564,12 @@
                 `<span class="eval-chip">\ud83c\udfaf ${meta.candidate_role || '\u2014'}</span>`,
                 `<span class="eval-chip">\ud83d\udccb ${meta.answered_questions ?? '\u2014'}/${meta.total_questions ?? '\u2014'} answered</span>`,
                 `<span class="eval-chip">\u23f1 ${meta.interview_duration_minutes ?? 2} min</span>`,
+                `<span class="eval-chip" style="background:rgba(108,99,255,0.1); border-color:var(--accent)">🎯 ${capitalize(sessionDifficulty)} Level</span>`
             ].join('');
 
             // ── Level stats ────────────────────────────────────────────────────────
             $id('eval-stat-row').innerHTML = [
-                levelBadge(overall.hire_readiness, 'Hire'),
+                `<div class="stat-badge"><span class="stat-value">${hireLabel}</span><span class="stat-label">Hire Readiness</span></div>`,
                 levelBadge(overall.confidence_level, 'Confidence'),
                 levelBadge(overall.communication_level, 'Communication'),
                 levelBadge(overall.technical_depth, 'Depth'),
