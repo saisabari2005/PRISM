@@ -198,7 +198,7 @@ How to use:
 Scores explained:
 • Overall Score: General resume quality (0-100)
 • Job Match: How well your resume matches the job (0-100%)
-• ATS Score: Applicant Tracking System compatibility (0-100)
+• ATS Pass Estimate: Estimated probability of passing ATS filters (varies by vendor)
 
 Tips for better results:
 • Use a clean, well-formatted resume

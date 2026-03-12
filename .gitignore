@@ -8,8 +8,18 @@ env/
 venv/
 ENV/
 
-# Project specific
+# Debug and Logs
+backend/data/_*.txt
 backend/data/cache/
+backend/data/skill_cache/
+backend/data/course_cache/
+backend/logs/
+*.log
+backend/test_api_output.txt
+backend/test_output.txt
+backend/gpu_status.txt
+
+# Essential Data
 backend/data/*.json
 !backend/data/courses.json
 !backend/data/keywords.json

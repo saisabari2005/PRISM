@@ -841,3 +841,99 @@
     color: var(--color-success-light);
     border: 1px solid rgba(16, 185, 129, 0.3);
 }
+
+/* ============================================
+   Detailed Summary - Brutally Honest Analysis
+   ============================================ */
+.detailed-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.summary-section {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--bg-glass);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid;
+    transition: all var(--transition-fast);
+}
+
+.summary-section:hover {
+    transform: translateX(4px);
+    box-shadow: var(--shadow-md);
+}
+
+.summary-section.verdict {
+    border-left-color: var(--color-primary);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.05));
+}
+
+.summary-section.ats {
+    border-left-color: var(--color-warning);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));
+}
+
+.summary-section.strengths {
+    border-left-color: var(--color-success);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.05));
+}
+
+.summary-section.gaps {
+    border-left-color: var(--color-error);
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.05));
+}
+
+.summary-section.competition {
+    border-left-color: var(--color-info, #3b82f6);
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.05));
+}
+
+.summary-section.timeline {
+    border-left-color: var(--color-accent);
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.1), rgba(168, 85, 247, 0.05));
+}
+
+.summary-section.next-steps {
+    border-left-color: #f59e0b;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));
+}
+
+.summary-section.bottom-line {
+    border-left-color: var(--color-primary);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.1));
+    border-width: 2px;
+}
+
+.summary-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.summary-icon {
+    font-size: var(--font-size-lg);
+}
+
+.summary-label {
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+}
+
+.summary-content {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin: 0;
+}
+
+.summary-content.bold {
+    font-weight: 600;
+    font-size: var(--font-size-base);
+    color: var(--text-primary);
+}

@@ -131,6 +131,41 @@ const api = {
             console.error('Health check failed:', error);
             return false;
         }
+    },
+
+    /**
+     * Optimize resume for ATS systems
+     * @param {string} resumeText - Original resume text
+     * @param {string} jobDescription - Target job description (required)
+     * @returns {Promise<Object>} - Optimized resume text
+     */
+    async optimizeResume(resumeText, jobDescription) {
+        if (!jobDescription) {
+            throw new Error('Job description is required for ATS optimization');
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/optimize`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    resume_text: resumeText,
+                    job_description: jobDescription,
+                }),
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.detail || 'Optimization failed');
+            }
+
+            return await response.json();
+        } catch (error) {
+            console.error('Optimization error:', error);
+            throw error;
+        }
     }
 };
 

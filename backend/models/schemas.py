@@ -75,7 +75,32 @@ class LearningPath(BaseModel):
 class ScoreSummary(BaseModel):
     overall_score: int = Field(..., ge=0, le=1000)
     job_match_percentage: int = Field(..., ge=0, le=100)
-    ats_score: int = Field(..., ge=0, le=100)
+    ats_score: int = Field(
+        ..., ge=0, le=100,
+        description="ATS compatibility estimate (0-100). This is a heuristic estimate, not a definitive score."
+    )
+    score_interpretation: Optional[str] = Field(
+        None, 
+        description="Probabilistic interpretation with confidence bands and vendor disclaimer"
+    )
+    pass_probability: Optional[dict] = Field(
+        None,
+        description="ATS pass probability estimate with range (low-high) and confidence level"
+    )
+
+
+class DetailedSummary(BaseModel):
+    """Brutally honest, detailed analysis summary"""
+    verdict: str = Field(..., description="Brutal honest verdict on interview chances")
+    strengths: str = Field(..., description="Top 2-3 matching skills/experiences")
+    critical_gaps: str = Field(..., description="3-5 most important missing requirements")
+    next_steps: str = Field(..., description="3 specific immediate action items")
+    bottom_line: str = Field(..., description="One brutally honest conclusion sentence")
+    
+    # Optional fields to be resilient to varying LLM outputs
+    ats_compatibility: Optional[str] = Field(None, description="ATS pass/fail assessment")
+    competition: Optional[str] = Field(None, description="How candidate compares to typical applicants")
+    timeline: Optional[str] = Field(None, description="Time estimate to become competitive")
 
 
 class AnalysisResult(BaseModel):
@@ -86,7 +111,8 @@ class AnalysisResult(BaseModel):
     improvements: List[Improvement]
     course_recommendations: List[Course]
     learning_path: List[LearningPath]
-    summary: str
+    summary: Optional[DetailedSummary] = None
+    summary_text: Optional[str] = None  # Fallback for simple string summaries
 
 
 class UploadResponse(BaseModel):

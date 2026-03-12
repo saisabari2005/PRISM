@@ -8,7 +8,7 @@ import tempfile
 import os
 
 from models.schemas import UploadResponse
-from services.parser import resume_parser
+from services.parser import resume_parser, ParseError
 
 router = APIRouter(prefix="/api", tags=["upload"])
 
@@ -57,6 +57,15 @@ async def upload_resume(file: UploadFile = File(...)):
             word_count=word_count
         )
     
+    except ParseError as e:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": e.message,
+                "error_type": e.error_type,
+                "details": e.details
+            }
+        )
     except Exception as e:
         raise HTTPException(
             status_code=500,

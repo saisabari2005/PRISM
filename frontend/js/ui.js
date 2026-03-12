@@ -147,11 +147,13 @@ const ui = {
     /**
      * Animate score circle
      * @param {HTMLElement} circle - SVG circle element
-     * @param {number} score - Score value (0-100)
+     * @param {number} score - Score value
+     * @param {number} maxScore - Maximum score value (default 100)
      */
-    animateScore(circle, score) {
+    animateScore(circle, score, maxScore = 100) {
         const circumference = 326.7; // 2 * PI * 52 (radius)
-        const offset = circumference - (score / 100) * circumference;
+        const percentage = (score / maxScore) * 100; // Normalize to 0-100%
+        const offset = circumference - (percentage / 100) * circumference;
 
         // Animate after a short delay
         setTimeout(() => {
@@ -164,18 +166,29 @@ const ui = {
      * @param {Object} scores - Score summary object
      */
     renderScores(scores) {
-        // Overall score (out of 1000)
+        // ✅ Backend returns: overall_score (0-1000), job_match (0-100), ats_score (0-100)
+        // Display and animate with correct scales
+
+        // Overall score (0-1000)
         this.elements.overallScore.textContent = scores.overall_score;
-        // Convert 0-1000 to 0-100 for circle animation
-        this.animateScore(this.elements.overallCircle, scores.overall_score / 10);
+        this.animateScore(this.elements.overallCircle, scores.overall_score, 1000); // Max = 1000
 
-        // Job match
+        // Job match (0-100%)
         this.elements.matchScore.textContent = scores.job_match_percentage + '%';
-        this.animateScore(this.elements.matchCircle, scores.job_match_percentage);
+        this.animateScore(this.elements.matchCircle, scores.job_match_percentage, 100); // Max = 100
 
-        // ATS score
+        // ATS compatibility estimate (0-100, probabilistic)
         this.elements.atsScore.textContent = scores.ats_score;
-        this.animateScore(this.elements.atsCircle, scores.ats_score);
+        this.animateScore(this.elements.atsCircle, scores.ats_score, 100); // Max = 100
+
+        // Show probability range if available
+        const atsRange = document.getElementById('atsRange');
+        if (atsRange && scores.pass_probability) {
+            const prob = scores.pass_probability;
+            atsRange.textContent = `~${prob.estimate_percent}% pass chance (${prob.range_low}–${prob.range_high}%)`;
+        } else if (atsRange) {
+            atsRange.textContent = 'Estimate varies by ATS vendor';
+        }
     },
 
     /**
@@ -280,10 +293,91 @@ const ui = {
 
     /**
      * Render analysis summary
-     * @param {string} summary - Summary text
+     * @param {Object|string} summary - Summary object or text
+     * @param {string} summaryText - Fallback summary text
      */
-    renderSummary(summary) {
-        this.elements.analysisSummary.textContent = summary;
+    renderSummary(summary, summaryText = null) {
+        // If summary is a detailed object, render structured view
+        if (summary && typeof summary === 'object') {
+            this.elements.analysisSummary.innerHTML = `
+                <div class="detailed-summary">
+                    <!-- Verdict -->
+                    <div class="summary-section verdict">
+                        <div class="summary-header">
+                            <span class="summary-icon">⚖️</span>
+                            <span class="summary-label">VERDICT</span>
+                        </div>
+                        <p class="summary-content">${summary.verdict || 'N/A'}</p>
+                    </div>
+
+                    <!-- ATS Compatibility -->
+                    <div class="summary-section ats">
+                        <div class="summary-header">
+                            <span class="summary-icon">🤖</span>
+                            <span class="summary-label">ATS COMPATIBILITY</span>
+                        </div>
+                        <p class="summary-content">${summary.ats_compatibility || 'N/A'}</p>
+                    </div>
+
+                    <!-- Strengths -->
+                    <div class="summary-section strengths">
+                        <div class="summary-header">
+                            <span class="summary-icon">💪</span>
+                            <span class="summary-label">TOP STRENGTHS</span>
+                        </div>
+                        <p class="summary-content">${summary.strengths || 'N/A'}</p>
+                    </div>
+
+                    <!-- Critical Gaps -->
+                    <div class="summary-section gaps">
+                        <div class="summary-header">
+                            <span class="summary-icon">🚨</span>
+                            <span class="summary-label">CRITICAL GAPS</span>
+                        </div>
+                        <p class="summary-content">${summary.critical_gaps || 'N/A'}</p>
+                    </div>
+
+                    <!-- Competition -->
+                    <div class="summary-section competition">
+                        <div class="summary-header">
+                            <span class="summary-icon">📊</span>
+                            <span class="summary-label">COMPETITIVE ANALYSIS</span>
+                        </div>
+                        <p class="summary-content">${summary.competition || 'N/A'}</p>
+                    </div>
+
+                    <!-- Timeline -->
+                    <div class="summary-section timeline">
+                        <div class="summary-header">
+                            <span class="summary-icon">⏰</span>
+                            <span class="summary-label">TIME TO BECOME COMPETITIVE</span>
+                        </div>
+                        <p class="summary-content">${summary.timeline || 'N/A'}</p>
+                    </div>
+
+                    <!-- Next Steps -->
+                    <div class="summary-section next-steps">
+                        <div class="summary-header">
+                            <span class="summary-icon">🎯</span>
+                            <span class="summary-label">IMMEDIATE ACTION ITEMS</span>
+                        </div>
+                        <p class="summary-content">${summary.next_steps || 'N/A'}</p>
+                    </div>
+
+                    <!-- Bottom Line -->
+                    <div class="summary-section bottom-line">
+                        <div class="summary-header">
+                            <span class="summary-icon">💡</span>
+                            <span class="summary-label">BOTTOM LINE</span>
+                        </div>
+                        <p class="summary-content bold">${summary.bottom_line || 'N/A'}</p>
+                    </div>
+                </div>
+            `;
+        } else {
+            // Fallback to simple text
+            this.elements.analysisSummary.textContent = summaryText || summary || 'Analysis complete.';
+        }
     },
 
     /**
@@ -387,7 +481,7 @@ const ui = {
         this.renderScores(results.scores);
         this.renderSkills(results.extracted_skills, results.skill_gaps);
         this.renderImprovements(results.improvements);
-        this.renderSummary(results.summary);
+        this.renderSummary(results.summary, results.summary_text);
         this.renderCourses(results.course_recommendations);
         this.renderLearningPath(results.learning_path);
     },

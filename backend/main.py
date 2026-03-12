@@ -8,10 +8,10 @@ from contextlib import asynccontextmanager
 import os
 from dotenv import load_dotenv
 
-from routers import upload, analyze
-
-# Load environment variables
+# Load environment variables FIRST before other imports
 load_dotenv()
+
+from routers import upload, analyze
 
 
 @asynccontextmanager
@@ -85,5 +85,6 @@ if __name__ == "__main__":
         "main:app",
         host=host,
         port=port,
-        reload=True
+        reload=True,
+        timeout_keep_alive=600  # 10 minute connection timeout
     )
