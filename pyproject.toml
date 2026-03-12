@@ -24,4 +24,8 @@ dependencies = [
 
     # Utilities
     "python-dotenv>=1.0.0",
+
+    # Extraction
+    "pypdf>=5.0.0",
+    "python-docx>=1.1.0",
 ]

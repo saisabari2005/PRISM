@@ -28,7 +28,10 @@ import {
     ClipboardList,
     Download,
     Copy,
-    Info
+    Info,
+    Upload,
+    FileText,
+    Loader2
 } from 'lucide-react';
 
 // --- Types ---
@@ -113,6 +116,8 @@ const App: React.FC = () => {
         duration: '10min',
         difficulty: 'intermediate'
     });
+    const [resumeMethod, setResumeMethod] = useState<'file' | 'text'>('text');
+    const [isParsing, setIsParsing] = useState(false);
     const [isOtherRole, setIsOtherRole] = useState(false);
     const [toasts, setToasts] = useState<{ id: string; msg: string; type: 'info' | 'success' | 'error' | 'warning' }[]>([]);
     const [countdown, setCountdown] = useState(5);
@@ -192,6 +197,43 @@ const App: React.FC = () => {
         const m = Math.floor(seconds / 60);
         const s = seconds % 60;
         return `${m}:${s.toString().padStart(2, '0')}`;
+    };
+
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const allowedTypes = [
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'text/plain'
+        ];
+
+        if (!allowedTypes.includes(file.type) && !file.name.endsWith('.docx')) {
+            addToast('Please upload a PDF, DOCX, or TXT file', 'error');
+            return;
+        }
+
+        const formDataFile = new FormData();
+        formDataFile.append('file', file);
+
+        setIsParsing(true);
+        try {
+            const res = await axios.post('/extract-resume', formDataFile, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            if (res.data.text) {
+                setFormData(prev => ({ ...prev, resumeText: res.data.text }));
+                addToast('Resume content extracted successfully!', 'success');
+            }
+        } catch (err: any) {
+            console.error('Extraction failed:', err);
+            addToast(err.response?.data?.detail || 'Failed to extract text from file', 'error');
+        } finally {
+            setIsParsing(false);
+            // reset input
+            e.target.value = '';
+        }
     };
 
     // --- Handlers ---
@@ -619,14 +661,71 @@ const App: React.FC = () => {
                         )}
                     </div>
                     <div className="form-full">
-                        <label>Context / Bio (Optional)</label>
-                        <textarea
-                            placeholder="Share your background or the specific role requirements..."
-                            value={formData.resumeText}
-                            onChange={e => setFormData({ ...formData, resumeText: e.target.value })}
-                            maxLength={3000}
-                        />
-                        <div className="char-counter">{formData.resumeText.length}/3000</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                            <label style={{ marginBottom: 0 }}>Resume Agent Context</label>
+                            <div className="method-toggle">
+                                <button
+                                    type="button"
+                                    className={resumeMethod === 'text' ? 'active' : ''}
+                                    onClick={() => setResumeMethod('text')}
+                                >
+                                    <FileText size={14} /> Paste Text
+                                </button>
+                                <button
+                                    type="button"
+                                    className={resumeMethod === 'file' ? 'active' : ''}
+                                    onClick={() => setResumeMethod('file')}
+                                >
+                                    <Upload size={14} /> Upload File
+                                </button>
+                            </div>
+                        </div>
+
+                        {resumeMethod === 'file' ? (
+                            <div className={`file-upload-zone ${isParsing ? 'parsing' : ''}`}>
+                                <input
+                                    type="file"
+                                    id="resume-upload"
+                                    className="hidden-input"
+                                    accept=".pdf,.docx,.txt"
+                                    onChange={handleFileChange}
+                                    disabled={isParsing}
+                                />
+                                <label htmlFor="resume-upload" className="upload-label">
+                                    {isParsing ? (
+                                        <>
+                                            <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+                                            <span>Analyzing your resume...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Upload className="w-8 h-8 text-blue-500" />
+                                            <div className="upload-text">
+                                                <strong>Click to upload</strong> or drag and drop
+                                                <p>PDF, DOCX or TXT (Max 5MB)</p>
+                                            </div>
+                                        </>
+                                    )}
+                                </label>
+                                {formData.resumeText && !isParsing && (
+                                    <div className="upload-success">
+                                        <CheckCircle2 size={14} /> Content successfully extracted ({formData.resumeText.length} chars)
+                                        <button type="button" onClick={() => setFormData(prev => ({ ...prev, resumeText: '' }))} className="clear-btn">Clear</button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <>
+                                <textarea
+                                    placeholder="Just paste your experience, skills and project highlights here..."
+                                    value={formData.resumeText}
+                                    onChange={e => setFormData({ ...formData, resumeText: e.target.value })}
+                                    maxLength={4000}
+                                    style={{ minHeight: '140px' }}
+                                />
+                                <div className="char-counter">{formData.resumeText.length}/4000</div>
+                            </>
+                        )}
                     </div>
                 </div>
 

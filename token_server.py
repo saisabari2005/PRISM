@@ -59,11 +59,15 @@ if LIVEKIT_URL and not LIVEKIT_URL.startswith("wss://"):
     )
 
 # ── Imports ────────────────────────────────────────────────────────────────────
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 import uvicorn
+import io
+
+from pypdf import PdfReader
+from docx import Document
 
 from livekit.api import AccessToken, VideoGrants, LiveKitAPI, CreateAgentDispatchRequest
 
@@ -82,7 +86,64 @@ class TokenRequest(BaseModel):
     # room is intentionally NOT a client field — BUG-T2: server always generates it
 
 
-# ── Token helper ───────────────────────────────────────────────────────────────
+# ── Resume Extraction ─────────────────────────────────────────────────────────
+
+def extract_text_from_pdf(stream: io.BytesIO) -> str:
+    try:
+        reader = PdfReader(stream)
+        text = ""
+        for page in reader.pages:
+            content = page.extract_text()
+            if content:
+                text += content + "\n"
+        return text.strip()
+    except Exception as e:
+        logger.error(f"PDF extraction error: {e}")
+        return ""
+
+def extract_text_from_docx(stream: io.BytesIO) -> str:
+    try:
+        doc = Document(stream)
+        text = "\n".join([para.text for para in doc.paragraphs])
+        return text.strip()
+    except Exception as e:
+        logger.error(f"Docx extraction error: {e}")
+        return ""
+
+@app.post("/extract-resume")
+async def extract_resume(file: UploadFile = File(...)):
+    """
+    Extract readable text from a PDF or DOCX file.
+    Returns JSON { "text": "..." }
+    """
+    try:
+        content = await file.read()
+        stream = io.BytesIO(content)
+        filename = file.filename.lower() if file.filename else ""
+        
+        extracted_text = ""
+        if filename.endswith(".pdf"):
+            extracted_text = extract_text_from_pdf(stream)
+        elif filename.endswith(".docx"):
+            extracted_text = extract_text_from_docx(stream)
+        elif filename.endswith(".txt"):
+            extracted_text = content.decode("utf-8", errors="ignore")
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported file type. Please upload PDF, DOCX, or TXT.")
+
+        if not extracted_text:
+            raise HTTPException(status_code=422, detail="Could not extract any text from the file.")
+
+        return {"text": extracted_text}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Resume extraction crash")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        await file.close()
+
+# ── Token Endpoint ───────────────────────────────────────────────────────────────
 
 def _make_token(room: str, identity: str, name: str) -> str:
     """
