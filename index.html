@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PRISM - Aptitude Practice Service</title>
+    <meta name="description"
+        content="PRISM is an AI-powered aptitude practice platform with topic-based MCQ generation, timer, and weak topic analysis.">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="blob shape-1"></div>
+    <div class="blob shape-2"></div>
+
+    <main class="app-container">
+        <header class="app-header">
+            <div class="logo"><span class="logo-highlight">PRISM</span> Aptitude</div>
+            <p class="logo-tagline">AI-Powered Placement Preparation</p>
+        </header>
+
+        <div id="view-container" class="glass-panel"></div>
+    </main>
+
+    <!-- ===== TEMPLATE: SETUP ===== -->
+    <template id="template-setup">
+        <div class="setup-view view-enter">
+            <h1>Ready to practice?</h1>
+            <p class="subtitle">Choose a category, pick your topic, and beat the clock.</p>
+
+            <div class="difficulty-bar">
+                <span class="diff-label">Difficulty:</span>
+                <div class="diff-pills">
+                    <label class="diff-pill">
+                        <input type="radio" name="difficulty" value="Easy" checked>
+                        <span>Easy</span>
+                    </label>
+                    <label class="diff-pill">
+                        <input type="radio" name="difficulty" value="Intermediate">
+                        <span>Intermediate</span>
+                    </label>
+                    <label class="diff-pill">
+                        <input type="radio" name="difficulty" value="Advanced">
+                        <span>Advanced</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="categories-grid">
+                <button class="category-btn" data-category="Quantitative Aptitude" id="cat-quant">
+                    <span class="icon">➗</span>
+                    <span class="cat-name">Quantitative Aptitude</span>
+                    <span class="cat-meta">19 Topics</span>
+                </button>
+                <button class="category-btn" data-category="Logical Reasoning" id="cat-logic">
+                    <span class="icon">🧩</span>
+                    <span class="cat-name">Logical Reasoning</span>
+                    <span class="cat-meta">18 Topics</span>
+                </button>
+                <button class="category-btn" data-category="Verbal Ability" id="cat-verbal">
+                    <span class="icon">📝</span>
+                    <span class="cat-name">Verbal Ability</span>
+                    <span class="cat-meta">17 Topics</span>
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <!-- ===== TEMPLATE: TOPIC PICKER ===== -->
+    <template id="template-topics">
+        <div class="topics-view view-enter">
+            <div class="topics-header">
+                <button class="back-btn" id="btn-back-category">← Back</button>
+                <div class="topics-title-block">
+                    <h2 id="topics-category-name">Category</h2>
+                    <p class="topics-subtitle">Select a topic · 10 questions · 15 min timer</p>
+                </div>
+            </div>
+            <div class="topics-grid" id="topics-grid"></div>
+        </div>
+    </template>
+
+    <!-- ===== TEMPLATE: LOADING ===== -->
+    <template id="template-loading">
+        <div class="loading-view view-enter" style="text-align:center;padding:4rem 0;">
+            <div class="loader"></div>
+            <h2 style="margin-top:2rem;color:var(--primary);">Loading Questions...</h2>
+        </div>
+    </template>
+
+    <!-- ===== TEMPLATE: TEST ===== -->
+    <template id="template-test">
+        <div class="test-view view-enter">
+            <div class="test-header">
+                <div class="test-title-block">
+                    <h2 id="current-category-title">Category</h2>
+                    <span class="test-topic-badge" id="current-topic-badge">Topic</span>
+                </div>
+
+                <!-- Timer -->
+                <div class="timer-block" id="timer-block">
+                    <div class="timer-icon">⏱</div>
+                    <div id="timer-display" class="timer-display">15:00</div>
+                </div>
+
+                <div class="progress-tracker">
+                    Q <span id="current-q">1</span> / <span id="total-q">10</span>
+                </div>
+            </div>
+
+            <!-- Linear progress bar -->
+            <div class="test-progress-bar">
+                <div class="test-progress-fill" id="test-progress-fill"></div>
+            </div>
+
+            <div id="questions-container" class="questions-list"></div>
+
+            <div class="test-actions" style="justify-content:space-between;">
+                <button id="btn-submit-early" class="action-btn outline">Submit Early</button>
+                <button id="btn-next" class="action-btn primary" disabled>Next Question</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- ===== TEMPLATE: RESULTS ===== -->
+    <template id="template-results">
+        <div class="results-view view-enter">
+            <h1 class="results-title">Test Complete! 🎉</h1>
+
+            <!-- Score overview -->
+            <div class="score-overview">
+                <div class="score-circle">
+                    <svg viewBox="0 0 36 36" class="circular-chart">
+                        <path class="circle-bg"
+                            d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <path class="circle" id="score-ring" stroke-dasharray="0,100"
+                            d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <text x="18" y="20.35" class="percentage" id="score-percentage">0%</text>
+                    </svg>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-total">0</div>
+                        <div class="stat-label">Total</div>
+                    </div>
+                    <div class="stat-card success">
+                        <div class="stat-value" id="stat-correct">0</div>
+                        <div class="stat-label">Correct</div>
+                    </div>
+                    <div class="stat-card danger">
+                        <div class="stat-value" id="stat-wrong">0</div>
+                        <div class="stat-label">Wrong</div>
+                    </div>
+                    <div class="stat-card accent-card">
+                        <div class="stat-value" id="stat-time">—</div>
+                        <div class="stat-label">Time Taken</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Meta badges -->
+            <div class="result-meta-bar">
+                <span id="result-category-badge" class="result-badge"></span>
+                <span id="result-topic-badge" class="result-badge accent"></span>
+                <span id="result-level-badge" class="result-badge"></span>
+            </div>
+
+            <!-- ===== WEAK TOPIC ANALYSIS ===== -->
+            <div class="analysis-section view-enter" id="analysis-section">
+                <div class="analysis-header">
+                    <span class="analysis-icon">🧠</span>
+                    <h3>Performance Analysis</h3>
+                </div>
+                <div id="analysis-content"></div>
+            </div>
+
+            <!-- Answer Review -->
+            <div class="review-section">
+                <h3>Answer Review</h3>
+                <div id="review-container"></div>
+            </div>
+
+            <div class="test-actions" style="justify-content:center;gap:1rem;">
+                <button id="btn-retry-topic" class="action-btn outline">🔁 Retry Same Topic</button>
+                <button id="btn-restart" class="action-btn primary">🏠 Practice Another</button>
+            </div>
+        </div>
+    </template>
+
+    <script src="app.js"></script>
+    <style>
+        .loader {
+            border: 6px solid rgba(255, 255, 255, 0.1);
+            border-top: 6px solid var(--primary);
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</body>
+
+</html>
