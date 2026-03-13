@@ -31,7 +31,7 @@ class AIAnalyzer:
         if not api_key:
             raise ValueError("GROQ_API_KEY is required. Set it in your .env file.")
         
-        self.model = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.model = os.environ.get("GROQ_MODEL", "qwen/qwen3-32b")
         self.client = openai.OpenAI(
             api_key=api_key,
             base_url="https://api.groq.com/openai/v1",
@@ -254,7 +254,7 @@ JSON SCHEMA (all fields required):
   "skill_gaps": [{{"category": "cat", "matched_skills": [], "missing_skills": [], "priority": "high|medium|low"}}],
   "experience_gap": {{"required": "req", "current": "curr", "gap_description": "gap", "recommendation": "fix"}},
   "improvements": [{{"priority": "high|medium|low", "issue": "issue", "suggestion": "fix"}}],
-  "summary": {{"verdict": "text", "strengths": "text", "critical_gaps": "text", "next_steps": "text", "bottom_line": "text"}}
+  "summary": {{"verdict": "text", "ats_compatibility": "text", "strengths": "text", "critical_gaps": "text", "competition": "text", "timeline": "text", "next_steps": "text", "bottom_line": "text"}}
 }}
 """
 
@@ -363,8 +363,11 @@ RESPOND WITH THIS JSON:
     ],
     "summary": {{
         "verdict": "Qualitative assessment of fit (NO numbers/percentages)",
+        "ats_compatibility": "Brutally honest assessment of whether this actually passes modern ATS filters",
         "strengths": "Top 2-3 specific strengths relative to JD",
         "critical_gaps": "3-5 most important missing requirements",
+        "competition": "How this candidate compares to the top 10% of applicants for this role",
+        "timeline": "Realistic months/weeks needed to fix the gaps and become a top-tier candidate",
         "next_steps": "3 specific immediate action items",
         "bottom_line": "One honest sentence about readiness"
     }}

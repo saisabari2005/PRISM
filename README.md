@@ -9,7 +9,7 @@ AI-powered resume analysis tool with ensemble NER, deterministic ATS scoring, sk
 - Eliminates `UnicodeEncodeError: 'charmap' codec can't encode character` on Windows
 
 ### LLM Architecture
-- **Groq**: Ultra-fast cloud inference via `llama-3.1-8b-instant`
+- **Groq**: Ultra-fast cloud inference via `qwen/qwen3-32b`
 
 ### Unified Entity Extraction Architecture
 - **Entity Resolution Layer**: `EntityResolver` merges parser structure + NER entities — eliminates 3–5x duplication across services
@@ -262,7 +262,7 @@ resume-analyzer/
    ```env
    LLM_PROVIDER=groq
    GROQ_API_KEY=gsk_your_key_here
-   GROQ_MODEL=llama-3.1-8b-instant
+   GROQ_MODEL=qwen/qwen3-32b
    ```
 
    **Logging configuration (optional)**:
@@ -665,7 +665,7 @@ python check_gpu.py
 4. Create a new API key
 5. Add to `.env` as `GROQ_API_KEY`
 
-**Recommended Model**: `llama-3.1-8b-instant` (fast, free tier available)
+**Recommended Model**: `qwen/qwen3-32b` (fast, high-quality)
 
 
 ---
@@ -680,7 +680,7 @@ LLM_PROVIDER=groq
 
 # Groq Configuration
 GROQ_API_KEY=gsk_...
-GROQ_MODEL=llama-3.1-8b-instant
+GROQ_MODEL=qwen/qwen3-32b
 
 # Server
 HOST=0.0.0.0                          # Bind to all interfaces

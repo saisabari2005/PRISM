@@ -193,8 +193,11 @@ class ExperienceGap(BaseModel):
 class Summary(BaseModel):
     """Analysis summary"""
     verdict: Optional[str] = None
+    ats_compatibility: Optional[str] = None
     strengths: Optional[str] = None
     critical_gaps: Optional[str] = None
+    competition: Optional[str] = None
+    timeline: Optional[str] = None
     next_steps: Optional[str] = None
     bottom_line: Optional[str] = None
     
@@ -202,7 +205,12 @@ class Summary(BaseModel):
     @classmethod
     def coerce_lists_to_strings(cls, values):
         """LLMs sometimes return lists instead of strings for summary fields"""
-        for field in ['verdict', 'strengths', 'critical_gaps', 'next_steps', 'bottom_line']:
+        summary_fields = [
+            'verdict', 'ats_compatibility', 'strengths', 
+            'critical_gaps', 'competition', 'timeline', 
+            'next_steps', 'bottom_line'
+        ]
+        for field in summary_fields:
             val = values.get(field)
             if isinstance(val, list):
                 values[field] = '; '.join(str(item) for item in val)

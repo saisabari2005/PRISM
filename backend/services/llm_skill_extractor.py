@@ -40,7 +40,7 @@ class LLMSkillExtractor:
     
     def __init__(self):
         api_key = os.environ.get("GROQ_API_KEY")
-        self.model = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.model = os.environ.get("GROQ_MODEL", "qwen/qwen3-32b")
         self.client = openai.OpenAI(
             api_key=api_key,
             base_url="https://api.groq.com/openai/v1",
