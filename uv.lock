@@ -778,6 +778,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+bey = [
+    { name = "livekit-plugins-bey" },
+]
 codecs = [
     { name = "numpy" },
 ]
@@ -830,6 +833,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/72/08/93ed14e757f3bb3d22c40e11900ea2815883b7beb331fe758c8d40ea1dd0/livekit_blingfire-1.1.0-cp314-cp314t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:20b95b2c15c4a1af4e68c1aa7d885bf295f89ee6eb5c1a1fdfa315a51795b30d", size = 170081, upload-time = "2025-12-16T00:48:31.268Z" },
     { url = "https://files.pythonhosted.org/packages/0f/6d/b2a23cafabf55561c463490b3a87e323640259ae340e6db26bb71e0fa26d/livekit_blingfire-1.1.0-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6c13ef26e5234674ac353b7cfaadeb23468e951eb07461b6b6c77f79cd5ff763", size = 176755, upload-time = "2025-12-16T00:48:32.294Z" },
     { url = "https://files.pythonhosted.org/packages/60/93/c00c175d2187160bdb2dac6b338203d51396307dfce23f03defb3b5e5572/livekit_blingfire-1.1.0-cp314-cp314t-win_amd64.whl", hash = "sha256:c91b2315e0497383384304d33554d70b8a63dec5ad96cd43437c67f4172077cf", size = 141072, upload-time = "2025-12-16T00:48:33.423Z" },
+]
+
+[[package]]
+name = "livekit-plugins-bey"
+version = "1.4.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/72/ed/b3643b7966d0444ed5cd8b074f14686e38673361cec7deb224509d9c1991/livekit_plugins_bey-1.4.4.tar.gz", hash = "sha256:e7d30273a0059a811321fd7e0734167cbbc9d9fffb0b95976d67b7d57f18d250", size = 5109, upload-time = "2026-03-03T01:11:53.923Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/27/d1/5b8b784451708586b6bbb27cf710d6f040691101214cfe9ccf1727352183/livekit_plugins_bey-1.4.4-py3-none-any.whl", hash = "sha256:93439a50404634fc9c9a91a8f83e68d6b213100dbdc79750e7e7d5cb68dde68e", size = 5158, upload-time = "2026-03-03T01:11:52.821Z" },
 ]
 
 [[package]]
@@ -924,7 +939,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "groq" },
     { name = "livekit" },
-    { name = "livekit-agents", extra = ["silero", "turn-detector"] },
+    { name = "livekit-agents", extra = ["bey", "silero", "turn-detector"] },
     { name = "livekit-plugins-deepgram" },
     { name = "livekit-plugins-groq" },
     { name = "pydantic" },
@@ -941,7 +956,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "groq", specifier = ">=1.0.0" },
     { name = "livekit", specifier = ">=0.18.0" },
-    { name = "livekit-agents", extras = ["silero", "turn-detector"], specifier = "~=1.4" },
+    { name = "livekit-agents", extras = ["bey", "silero", "turn-detector"], specifier = "~=1.4" },
     { name = "livekit-plugins-deepgram", specifier = "~=1.4" },
     { name = "livekit-plugins-groq", specifier = "~=1.4" },
     { name = "pydantic", specifier = ">=2.0.0" },

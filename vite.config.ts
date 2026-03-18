@@ -8,7 +8,8 @@ export default defineConfig({
     port: 5177,
     proxy: {
       '/token': 'http://localhost:7880',
-      '/health': 'http://localhost:7880'
+      '/health': 'http://localhost:7880',
+      '/extract-resume': 'http://localhost:7880'
     }
   }
 })

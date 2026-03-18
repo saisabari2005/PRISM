@@ -32,7 +32,6 @@ import random
 import re
 import time
 import uuid
-import wave
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,11 +44,11 @@ from dotenv import load_dotenv
 
 from livekit import agents, rtc
 from livekit.agents import AgentServer, AgentSession, Agent, JobContext
-from livekit.plugins import deepgram, groq as lk_groq, silero  # BUG-8 FIX: alias lk_groq
+from livekit.plugins import deepgram, groq as lk_groq, silero, bey  # BUG-8 FIX: alias lk_groq
 # NOTE: MultilingualModel removed — it times out on CPU-only machines.
 # Turn detection is handled entirely by VAD (silero) + our SILENCE_ADVANCE_S timer.
 
-# ══════════════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════════════n
 # CONFIG
 # ══════════════════════════════════════════════════════════════════════════════
 load_dotenv(".env")
@@ -355,11 +354,9 @@ def _now() -> str:
 def _make_id() -> str:
     return str(uuid.uuid4())
 
-def _audio_path(interview_id: str, q_index: int) -> Path:
-    ts   = datetime.now().strftime("%Y%m%d_%H%M%S")
-    dir_ = AUDIO_DIR / interview_id
-    dir_.mkdir(parents=True, exist_ok=True)
-    return dir_ / f"q{q_index + 1}_{ts}.wav"
+# ══════════════════════════════════════════════════════════════════════════════
+# HELPERS
+# ══════════════════════════════════════════════════════════════════════════════
 
 
 async def _publish_dc(room: rtc.Room, payload: dict) -> None:
@@ -374,64 +371,7 @@ async def _publish_dc(room: rtc.Room, payload: dict) -> None:
 # AUDIO RECORDER  (best-effort — skipped gracefully if no WebRTC track)
 # ══════════════════════════════════════════════════════════════════════════════
 
-class AnswerAudioRecorder:
-    def __init__(self, room: rtc.Room, path: Path) -> None:
-        self._room       = room
-        self._path       = path
-        self._frames:    list[bytes] = []
-        self._task:      Optional[asyncio.Task] = None
-        self._stop_event = asyncio.Event()
-
-    async def start(self) -> None:
-        self._task = asyncio.create_task(self._capture())
-
-    async def stop(self) -> str:
-        self._stop_event.set()
-        if self._task:
-            try:
-                # LATENCY-FIX: Reduce recorder stop timeout from 3s to 1s.
-                await asyncio.wait_for(self._task, timeout=1.0)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
-                pass
-        if self._frames:
-            self._write_wav()
-            return str(self._path)
-        logger.debug(f"[AUDIO] No frames for {self._path.name} — skipped.")
-        return ""
-
-    async def _capture(self) -> None:
-        try:
-            audio_stream: Optional[rtc.AudioStream] = None
-            for part in self._room.remote_participants.values():
-                for pub in part.track_publications.values():
-                    if pub.kind == rtc.TrackKind.KIND_AUDIO and pub.track:
-                        audio_stream = rtc.AudioStream(pub.track)
-                        break
-                if audio_stream:
-                    break
-
-            if not audio_stream:
-                logger.warning("[AUDIO] No remote audio track — recording skipped (normal in dev mode).")
-                return
-
-            async for event in audio_stream:
-                if self._stop_event.is_set():
-                    break
-                if isinstance(event, rtc.AudioFrameEvent):
-                    self._frames.append(bytes(event.frame.data))
-        except Exception as exc:
-            logger.error(f"[AUDIO] Capture error: {exc}")
-
-    def _write_wav(self) -> None:
-        try:
-            with wave.open(str(self._path), "wb") as wf:
-                wf.setnchannels(AUDIO_CHANNELS)
-                wf.setsampwidth(2)
-                wf.setframerate(AUDIO_SAMPLE_RATE)
-                wf.writeframes(b"".join(self._frames))
-            logger.info(f"[AUDIO] Saved {self._path.name} ({len(self._frames)} frames)")
-        except Exception as exc:
-            logger.error(f"[AUDIO] WAV write failed: {exc}")
+# Recording disabled by request.
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -445,7 +385,6 @@ class AnswerRecord:
     question:     str
     asr_text:     str       # final committed transcript — concatenated segments
     word_count:   int
-    audio_path:   str       # "" when no WebRTC audio track
     timestamp:    str
     phase:        str = "interview"
     score:        int = 0
@@ -490,7 +429,8 @@ class SessionState:
     manual_reply_active: bool         = False
 
     # Race condition protection
-    flushed_for_q:   int              = -1
+    flushed_for_q:            int   = -1   # question index that was last fully flushed
+    short_answer_nudge_for_q: int   = -1   # question index that already got the "say more" nudge
     is_counting_down: bool            = True  # Ignore user turns during startup/beep
     entered:          bool            = False # Prevent duplicate on_enter runs
     greeting_sent:    bool            = False
@@ -534,12 +474,12 @@ async def db_save_answer(state: SessionState, record: AnswerRecord) -> None:
         """
         INSERT INTO answers
             (interview_id, question_num, phase, question,
-             asr_text, word_count, audio_path, answered_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+             asr_text, word_count, answered_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)
         """,
         record.interview_id, record.question_num, record.phase,
         record.question, record.asr_text, record.word_count,
-        record.audio_path or None, _now_dt(),
+        _now_dt(),
         interview_id=record.interview_id,
         context=f"answers_insert_q{record.question_num}",
     )
@@ -823,7 +763,6 @@ def _rec_dict(r: AnswerRecord) -> dict:
         "question_num": r.question_num,
         "question":     r.question,
         "answer":       r.asr_text,
-        "audio_path":   r.audio_path,
         "word_count":   r.word_count,
         "score":        r.score,
         "reason":       r.score_reason,
@@ -1130,7 +1069,6 @@ class SimpleInterviewAgent(Agent):
         self._state    = state
         self._room     = room
         self._lock     = asyncio.Lock()
-        self._recorder: Optional[AnswerAudioRecorder] = None
         self._finalize_task: Optional[asyncio.Task] = None  # FIX 5: prevent GC
 
         super().__init__(
@@ -1166,10 +1104,14 @@ class SimpleInterviewAgent(Agent):
         """
         state = self._state
         state.agent_generating = True
+        t0 = time.monotonic()
         try:
+            # session.say() is fully awaitable — it blocks until the avatar
+            # confirms playback is finished (PlaybackFinished event). No extra
+            # sleep needed. Adding one would only race with the live pipeline.
             await self.session.say(text, allow_interruptions=allow_interruptions)
-            # Give the TTS a moment to drain the buffer
-            await asyncio.sleep(0.5)
+            t1 = time.monotonic()
+            logger.debug(f"[TTS] Say completed in {t1-t0:.2f}s")
         finally:
             state.agent_generating = False
             if reset_timers:
@@ -1222,13 +1164,6 @@ class SimpleInterviewAgent(Agent):
         # Give a small 1s buffer for things to settle after connection
         await asyncio.sleep(1.0)
 
-        # Beep for sound-check
-        try:
-            await _publish_dc(self._room, {"type": "beep", "duration_ms": 500})
-            await asyncio.sleep(0.6)
-        except Exception as e:
-            logger.warning(f"[SOUND-CHECK] DC beep failed (likely not connected yet): {e}")
-        
         # Reset silence timer before first speech
         state.last_speech_at = time.monotonic()
 
@@ -1236,6 +1171,16 @@ class SimpleInterviewAgent(Agent):
             "Let's do a quick sound check. Please say something after the beep.", 
             reset_timers=True
         )
+
+        # Give a small pause for the user to grasp the instruction
+        await asyncio.sleep(1.2)
+
+        # Beep for sound-check
+        try:
+            await _publish_dc(self._room, {"type": "beep", "duration_ms": 500})
+            await asyncio.sleep(0.8)
+        except Exception as e:
+            logger.warning(f"[SOUND-CHECK] DC beep failed: {e}")
         
         await asyncio.sleep(3.5)
         await self._say(
@@ -1285,8 +1230,7 @@ class SimpleInterviewAgent(Agent):
         })
         await _publish_dc(self._room, {"type": "progress", "answered": 0, "total": total_qs})
 
-        # Start Q1 recording (best-effort)
-        await self._start_recording()
+        # Start Q1 (recording disabled)
 
         q = state.questions[0]
         state.last_speech_at   = time.monotonic()
@@ -1454,6 +1398,11 @@ class SimpleInterviewAgent(Agent):
     # ── FIX 3 (corrected): Flush buffer → DB → (maybe) next question ───────────
     async def _flush_and_advance(self) -> None:
         state = self._state
+        q_idx = state.question_index
+
+        # Mark this question as in-flight immediately to stop the silence watcher
+        # from scheduling a second call before this coroutine finishes.
+        state.flushed_for_q = q_idx
 
         # Snapshot and clear the buffer before any await to prevent double-reads
         buffer_snapshot  = state.answer_buffer.copy()
@@ -1463,67 +1412,79 @@ class SimpleInterviewAgent(Agent):
         words    = combined.split()
 
         # Detect skipping intent
-        # LATENCY-FIX: Track time for each step to diagnose 15-20s hangs
-        t_start = time.monotonic()
-        
-        # 1. Stop Recording
-        audio_path = await self._stop_recording()
-        t_stop_rec = time.monotonic()
-        logger.info(f"[LATENCY] stop_recording took {t_stop_rec - t_start:.2f}s")
+        is_skip = any(kw in combined.lower() for kw in ["don't know", "skip", "next question"])
 
-        if len(words) >= state.min_answer_words or is_skip:
-            q_num  = state.question_index + 1
+        # ── Decide: full answer, soft-accept (already nudged), or first nudge ──
+        #
+        # Case A: Enough words OR explicit skip → save & advance immediately.
+        # Case B: Short answer BUT we already gave one elaboration nudge for this
+        #         question → accept whatever we have and advance (don't loop).
+        # Case C: Short answer, first time → ask once to elaborate, then wait.
+
+        already_nudged = (state.short_answer_nudge_for_q == q_idx)
+        should_commit  = (len(words) >= state.min_answer_words) or is_skip or already_nudged
+
+        logger.info(
+            f"[FLUSH] Q{q_idx+1} | {len(words)}w | min={state.min_answer_words} | "
+            f"skip={is_skip} | already_nudged={already_nudged} | commit={should_commit}"
+        )
+
+        if should_commit:
+            # ── Case A/B: Save to DB + advance ───────────────────────────────
+            q_num  = q_idx + 1
             record = AnswerRecord(
                 interview_id = state.interview_id,
                 question_num = q_num,
-                question     = state.questions[state.question_index],
-                asr_text     = combined,
+                question     = state.questions[q_idx],
+                asr_text     = combined if combined else "(no answer)",
                 word_count   = len(words),
-                audio_path   = audio_path,
                 timestamp    = _now(),
             )
             state.answers.append(record)
+            t_db = time.monotonic()
             await db_save_answer(state, record)
-            t_db_save = time.monotonic()
-            logger.info(f"[LATENCY] db_save_answer took {t_db_save - t_stop_rec:.2f}s")
-
             logger.info(
-                f"[ANSWER] Q{q_num} committed | {len(words)}w | "
-                f"audio={'yes' if audio_path else 'transcript-only'}"
+                f"[LATENCY] db_save_answer took {time.monotonic()-t_db:.2f}s | "
+                f"Q{q_num} | {len(words)}w"
             )
-            
-            # #2.10: tell frontend to show "Answer N saved" toast
+            logger.info(f"[ANSWER] Q{q_num} committed | {len(words)}w | audio=no")
+
+            # Tell frontend: show "Answer N saved" toast + live Q&A display
             await _publish_dc(self._room, {"type": "answer_saved", "q_num": q_num})
-            # Also send the full Q&A to the browser for live display
             await _publish_dc(self._room, {
-                "type": "answer_data",
-                "q_num": q_num,
-                "question": record.question,
-                "answer": record.asr_text,
+                "type":       "answer_data",
+                "q_num":      q_num,
+                "question":   record.question,
+                "answer":     record.asr_text,
                 "word_count": record.word_count,
             })
             await self._advance_question()
-        else:
-            # Answer too short
-            # Put the buffer content back so the user can continue building their answer.
-            state.answer_buffer = buffer_snapshot
-            logger.warning(
-                f"[SKIP] Q{state.question_index+1} buffer too short "
-                f"({len(words)}w < {state.min_answer_words}) — asking to elaborate"
-            )
-            state.last_speech_at = time.monotonic()
 
+        else:
+            # ── Case C: first short-answer nudge ─────────────────────────────
+            # Mark as nudged so the NEXT silence-watcher call accepts whatever
+            # the user says (Case B above) — breaks the re-nudge loop.
+            state.short_answer_nudge_for_q = q_idx
+            # Restore buffer so new words get appended.
+            state.answer_buffer = buffer_snapshot
+            # Un-block silence watcher so it can fire again for this question.
+            state.flushed_for_q = -1
+
+            logger.warning(
+                f"[NUDGE] Q{q_idx+1} short ({len(words)}w < {state.min_answer_words}) "
+                "— asking once to elaborate"
+            )
             await db_log_phase(
                 state, "answer_too_short",
-                f"Q{state.question_index+1}: {len(words)}w — prompting to elaborate"
+                f"Q{q_idx+1}: {len(words)}w — first elaboration nudge"
             )
-            
             try:
                 await self._say("Could you tell me a bit more about that?")
             except Exception:
                 pass
-            # Reset again after the prompt is sent to ensure the candidate has time to hear and reply
+            # Reset timers so the user gets a FRESH window after hearing the nudge.
             state.last_speech_at = time.monotonic()
+            state.q_asked_at     = time.monotonic()
 
     # ── Advance to next question (or wrap up if all done) ─────────────────────
     async def _advance_question(self) -> None:
@@ -1556,9 +1517,8 @@ class SimpleInterviewAgent(Agent):
         # #2.6: send updated progress dot state
         await _publish_dc(self._room, {"type": "progress", "answered": next_idx, "total": total_qs})
 
-        # 2. Start next recording
+        # 2. Skip next recording (removed)
         t_rec_start = time.monotonic()
-        await self._start_recording()
         t_rec_done = time.monotonic()
         logger.info(f"[LATENCY] start_recording took {t_rec_done - t_rec_start:.2f}s")
 
@@ -1572,10 +1532,9 @@ class SimpleInterviewAgent(Agent):
         t_tts_start = time.monotonic()
         await self._say(f"{ack} {q}", reset_timers=True)
         t_tts_done = time.monotonic()
-        logger.info(f"[LATENCY] TTS _say took {t_tts_done - t_tts_start:.2f}s")
         
         # Overall latency for this transition
-        logger.info(f"[LATENCY] Total transition to Q{next_idx+1} took {t_tts_done - t_rec_start:.2f}s")
+        logger.info(f"[LATENCY] Total transition to Q{next_idx+1} took {t_tts_done - t_rec_start:.2f}s (TTS playback check: {t_tts_done - t_tts_start:.2f}s)")
         # `_say` with `reset_timers=True` will set `q_asked_at` and `last_speech_at` appropriately.
         logger.info(f"[Q{next_idx+1}] Asked | id={state.interview_id}")
 
@@ -1600,7 +1559,6 @@ class SimpleInterviewAgent(Agent):
             if state.answer_buffer:
                 combined   = re.sub(r"\s+", " ", " ".join(state.answer_buffer).strip())
                 words      = combined.split()
-                audio_path = await self._stop_recording()
                 state.answer_buffer = []
 
                 if len(words) >= state.min_answer_words:
@@ -1610,14 +1568,13 @@ class SimpleInterviewAgent(Agent):
                         question     = state.questions[state.question_index],
                         asr_text     = combined,
                         word_count   = len(words),
-                        audio_path   = audio_path,
                         timestamp    = _now(),
                     )
                     state.answers.append(record)
                     await db_save_answer(state, record)
                     logger.info(f"[TIMER-FLUSH] Last answer saved | {len(words)}w")
             else:
-                await self._stop_recording()
+                pass
 
         logger.info(f"[TIMER] Collected {len(state.answers)} answers.")
 
@@ -1683,25 +1640,7 @@ class SimpleInterviewAgent(Agent):
             logger.warning(f"[SHUTDOWN] disconnect: {exc}")
         logger.info("[DONE] Session complete.")
 
-    # ── Audio helpers ──────────────────────────────────────────────────────────
-    async def _start_recording(self) -> None:
-        state = self._state
-        path  = _audio_path(state.interview_id, state.question_index)
-        self._recorder = AnswerAudioRecorder(self._room, path)
-        await self._recorder.start()
-        logger.debug(f"[AUDIO] Recording → {path.name}")
-
-    async def _stop_recording(self) -> str:
-        if self._recorder is None:
-            return ""
-        try:
-            path = await self._recorder.stop()
-            self._recorder = None
-            return path
-        except Exception as exc:
-            logger.error(f"[AUDIO] Stop failed: {exc}")
-            self._recorder = None
-            return ""
+    # ── Audio helpers (Recording disabled) ─────────────────────────────────────
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1764,7 +1703,7 @@ async def session_handler(ctx: JobContext) -> None:
     #   skip    = 14s — advance after a SHORT/partial answer + longer pause
     #   advance = 25s — advance when candidate said nothing at all
     state.freeze_gentle_s  = 7.0
-    state.freeze_skip_s    = 14.0
+    state.freeze_skip_s    = 6.0   # was 14s — after partial answer, 6s silence is enough to advance
     state.freeze_advance_s = 25.0
     logger.info(
         f"[FREEZE] Fixed thresholds for {duration}: "
@@ -1800,10 +1739,19 @@ async def session_handler(ctx: JobContext) -> None:
     session = AgentSession[SessionState](
         stt=deepgram.STT(model="nova-3", language="en-US", smart_format=True),
         llm=lk_groq.LLM(model="llama-3.3-70b-versatile", temperature=0.1),
-        tts=deepgram.TTS(model="aura-2-pluto-en"),
+        tts=deepgram.TTS(model="aura-2-arcas-en"),
         vad=silero.VAD.load(min_silence_duration=1.2),
         userdata=state,
     )
+
+    # ── NEW: Create and start the avatar (5 lines) ────────────────────────
+    avatar_id = os.getenv("BEY_AVATAR_ID")
+    avatar = bey.AvatarSession(
+        avatar_id=avatar_id,
+    )
+    await avatar.start(session, room=ctx.room)   # MUST be before session.start()
+    logger.info(f"[AVATAR] Beyond Presence avatar joined | avatar_id={avatar_id}")
+    # ── END NEW ───────────────────────────────────────────────────────────
 
     # BUG-2: Set is_counting_down=True securely before start()
     state.is_counting_down = True

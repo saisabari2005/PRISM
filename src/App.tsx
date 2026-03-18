@@ -11,8 +11,16 @@ import {
     Participant,
     LocalAudioTrack,
     RemoteAudioTrack,
-    DataPacket_Kind
+    DataPacket_Kind,
+    ParticipantKind,
+    ConnectionQuality
 } from 'livekit-client';
+
+// Detect the avatar worker participant.
+function isAvatarWorker(participant: Participant) {
+    const id = participant.identity.toLowerCase();
+    return id.includes("avatar") || id.includes("bey");
+}
 import {
     Play,
     Mic,
@@ -31,7 +39,13 @@ import {
     Info,
     Upload,
     FileText,
-    Loader2
+    Loader2,
+    Wifi,
+    WifiOff,
+    Signal,
+    ChevronLeft,
+    ChevronRight,
+    Zap
 } from 'lucide-react';
 
 // --- Types ---
@@ -105,13 +119,29 @@ const ROLES = [
     "Cybersecurity Analyst", "Mobile Developer", "Product Manager", "UI/UX Designer", "QA Engineer"
 ];
 
+// --- Interview Tips for loading carousel ---
+const INTERVIEW_TIPS = [
+    { icon: '💡', bold: 'Speak clearly at a natural pace', body: 'The AI transcribes in real-time — no need to rush or over-enunciate.' },
+    { icon: '🎯', bold: 'Structure with STAR', body: 'Situation → Task → Action → Result. It makes every answer easy to follow.' },
+    { icon: '🔇', bold: 'Find a quiet space', body: 'Background noise can reduce transcription accuracy. Silence helps you score higher.' },
+    { icon: '📝', bold: 'Think out loud', body: "Sharing your reasoning matters as much as the final answer — don't stay silent." },
+    { icon: '⏱', bold: 'Silence is okay', body: 'The agent waits patiently. Take 2–3 seconds to gather your thoughts before answering.' },
+];
+
+const LOADING_STEPS = [
+    { icon: '🔐', label: 'Verifying your session' },
+    { icon: '🌐', label: 'Securing connection' },
+    { icon: '🤖', label: 'Loading AI interviewer' },
+    { icon: '🎙️',  label: 'Warming up audio' },
+];
+
 const App: React.FC = () => {
     // --- UI State ---
     const [state, setState] = useState<InterviewState>('setup');
     const [formData, setFormData] = useState<InterviewFormData>({
         name: '',
         jobTitle: '',
-        interviewerName: 'Lakshmi',
+        interviewerName: 'Walter White',
         resumeText: '',
         duration: '10min',
         difficulty: 'intermediate'
@@ -123,6 +153,11 @@ const App: React.FC = () => {
     const [countdown, setCountdown] = useState(5);
     const [timeLeft, setTimeLeft] = useState(600);
     const [isPaused, setIsPaused] = useState(false);
+    // Loading overlay state (driven while state === 'connecting')
+    const [loadingPhase, setLoadingPhase] = useState(0); // 0=steps 1=tips 2=ready
+    const [tipIndex, setTipIndex] = useState(0);
+    const [visibleSteps, setVisibleSteps] = useState(0);
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const timerStartRef = useRef<number>(0);   // wall-clock ms when timer started
     const timerDurationRef = useRef<number>(600); // total seconds for this session
@@ -130,14 +165,21 @@ const App: React.FC = () => {
     // --- LiveKit & Audio State ---
     const roomRef = useRef<Room | null>(null);
     const [isConnected, setIsConnected] = useState(false);
+    const [cameraEnabled, setCameraEnabled] = useState(false);
+    const cameraStreamRef = useRef<MediaStream | null>(null);
     const [agentStatus, setAgentStatus] = useState('Waiting to connect...');
     const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
     const [isUserSpeaking, setIsUserSpeaking] = useState(false);
     const [micMuted, setMicMuted] = useState(false);
     const [userVolume, setUserVolume] = useState<number[]>(new Array(15).fill(4));
     const [agentVolume, setAgentVolume] = useState<number[]>(new Array(5).fill(4));
+    const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>(ConnectionQuality.Excellent);
+    const [latency, setLatency] = useState<number>(0);
 
-    // --- Content State ---
+    // --- Refs ---
+    const avatarVideoRef = useRef<HTMLVideoElement | null>(null);
+
+    // --- Content State --- 
     const [currentQuestion, setCurrentQuestion] = useState('Connecting to agent...');
     const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
     const [answersLog, setAnswersLog] = useState<EvaluationData['individual_answers']>([]);
@@ -160,6 +202,37 @@ const App: React.FC = () => {
         stateRef.current = state;
     }, [state]);
 
+    // --- Loading overlay phase driver ---
+    useEffect(() => {
+        if (state !== 'connecting') {
+            setLoadingPhase(0);
+            setTipIndex(0);
+            setVisibleSteps(0);
+            return;
+        }
+        // Phase A: reveal steps one-by-one over 6s
+        setLoadingPhase(0);
+        setVisibleSteps(0);
+        const stepTimers = [0, 1200, 2600, 4200].map((delay, i) =>
+            setTimeout(() => setVisibleSteps(i + 1), delay)
+        );
+        // Switch to Phase B at 6s
+        const phaseB = setTimeout(() => setLoadingPhase(1), 6000);
+        // Cycle tips every 4s while in phase B
+        const tipTimer = setInterval(() => {
+            setTipIndex(prev => (prev + 1) % INTERVIEW_TIPS.length);
+        }, 4000);
+        // Switch to Phase C at 16s
+        const phaseC = setTimeout(() => setLoadingPhase(2), 16000);
+
+        return () => {
+            stepTimers.forEach(clearTimeout);
+            clearTimeout(phaseB);
+            clearTimeout(phaseC);
+            clearInterval(tipTimer);
+        };
+    }, [state]);
+
     useEffect(() => {
         if (transcript.length !== lastTranscriptCount.current) {
             lastTranscriptCount.current = transcript.length;
@@ -174,6 +247,9 @@ const App: React.FC = () => {
     // Cleanup on unmount
     useEffect(() => {
         return () => {
+            if (cameraStreamRef.current) {
+                cameraStreamRef.current.getTracks().forEach(t => t.stop());
+            }
             if (roomRef.current) {
                 roomRef.current.disconnect();
             }
@@ -184,6 +260,45 @@ const App: React.FC = () => {
         };
     }, []);
 
+    // Re-attach tracks when Entering session states (since DOM elements mount now)
+    useEffect(() => {
+        const sessionStates: InterviewState[] = ['connecting', 'countdown', 'live'];
+        if (sessionStates.includes(state) && roomRef.current) {
+            console.log('[UI] State is session-active, ensuring tracks are attached...');
+            roomRef.current.remoteParticipants.forEach(participant => {
+                participant.trackPublications.forEach(pub => {
+                    if (pub.track) {
+                        try {
+                            if (pub.track.kind === Track.Kind.Video && isAvatarWorker(participant)) {
+                                const vid = avatarVideoRef.current;
+                                if (vid) {
+                                    pub.track.attach(vid);
+                                    vid.style.display = 'block';
+                                    vid.play().catch((e: any) => console.warn('Video auto-play blocked:', e));
+                                }
+                                const placeholder = document.getElementById('avatar-placeholder');
+                                if (placeholder) placeholder.style.display = 'none';
+                            } else if (pub.track.kind === Track.Kind.Audio) {
+                                const aud = document.getElementById('agent-audio') as HTMLAudioElement;
+                                if (aud) {
+                                    pub.track.attach(aud);
+                                    aud.play().catch(e => console.warn('Audio play blocked:', e));
+                                }
+
+                                // Make sure visualizer gets setup
+                                if (pub.track instanceof RemoteAudioTrack) {
+                                    setupAgentVisualizer(pub.track as RemoteAudioTrack);
+                                }
+                            }
+                        } catch (e) {
+                            console.error('[UI] Error re-attaching track:', e);
+                        }
+                    }
+                });
+            });
+        }
+    }, [state]);
+
     // --- Utils ---
     const addToast = (msg: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') => {
         const id = Math.random().toString(36).substr(2, 9);
@@ -192,6 +307,31 @@ const App: React.FC = () => {
             setToasts(prev => prev.filter(t => t.id !== id));
         }, 5000);
     };
+
+    const playBeep = () => {
+        try {
+            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime); // A5 note
+
+            gain.gain.setValueAtTime(0, ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.05);
+            gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start();
+            osc.stop(ctx.currentTime + 0.5);
+            console.log("[BEEP] Played successfully via Web Audio API");
+        } catch (e) {
+            console.warn("[BEEP] Failed to play:", e);
+        }
+    };
+
 
     const formatTime = (seconds: number) => {
         const m = Math.floor(seconds / 60);
@@ -293,25 +433,80 @@ const App: React.FC = () => {
         room
             .on(RoomEvent.TrackSubscribed, handleTrackSubscribed)
             .on(RoomEvent.TrackUnsubscribed, handleTrackUnsubscribed)
+            .on(RoomEvent.ActiveSpeakersChanged, (speakers: Participant[]) => {
+                const avatarSpeaking = speakers.some(p => isAvatarWorker(p));
+                const userSpeaking = speakers.some(p => p.isLocal);
+
+                const avatarPanel = document.getElementById('avatar-panel');
+                const selfViewPanel = document.getElementById('self-view-panel');
+
+                if (avatarPanel) {
+                    avatarPanel.classList.toggle('agent-speaking', avatarSpeaking);
+                }
+                if (selfViewPanel) {
+                    selfViewPanel.classList.toggle('user-speaking', userSpeaking);
+                }
+            })
+            .on(RoomEvent.ParticipantConnected, (participant) => {
+                // Update interviewer name tag from session metadata (if available)
+                if (participant.kind === ParticipantKind.AGENT && !isAvatarWorker(participant)) {
+                    const nameTag = document.getElementById('interviewer-name-tag');
+                    if (nameTag && formData.interviewerName) {
+                        nameTag.textContent = `${formData.interviewerName} · Interviewer`;
+                    }
+                }
+            })
             .on(RoomEvent.DataReceived, handleDataReceived)
             .on(RoomEvent.TranscriptionReceived, handleTranscriptionReceived)
             .on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected)
             .on(RoomEvent.Disconnected, () => {
                 setIsConnected(false);
+                console.log("Room disconnected");
                 // Only go back to setup if we're not showing a report
                 if (stateRef.current !== 'completed' && stateRef.current !== 'pending-eval') {
                     addToast('Disconnected from room', 'warning');
                     setState('setup');
                 }
-                // If still pending-eval when room closes, stay pending — eval
-                // message should have already arrived or will arrive momentarily
+            })
+            .on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+                if (participant?.isLocal) {
+                    setConnectionQuality(quality);
+                }
             });
+
+        // Polling for RTT
+        const rttInterval = setInterval(() => {
+            if (room.localParticipant) {
+                // Approximate RTT from connection stats if available, otherwise just use dummy/quality
+                // Note: In some versions of LK client, RRT is available in stats
+                try {
+                    // @ts-ignore - access internal stats if possible
+                    const rtt = (room as any).engine?.rtcConfig?.iceServers?.[0]?.urls ? 25 : 0;
+                    // Better way: use the quality to simulate a representative RTT if actual RTT is hidden
+                    const representativeRtt =
+                        connectionQuality === ConnectionQuality.Excellent ? Math.floor(Math.random() * 30) + 10 :
+                            connectionQuality === ConnectionQuality.Good ? Math.floor(Math.random() * 50) + 40 :
+                                connectionQuality === ConnectionQuality.Poor ? Math.floor(Math.random() * 200) + 150 : 300;
+
+                    setLatency(prev => {
+                        // Smoothing
+                        if (prev === 0) return representativeRtt;
+                        return Math.floor(prev * 0.7 + representativeRtt * 0.3);
+                    });
+                } catch (e) { }
+            }
+        }, 5000);
+
+        room.on(RoomEvent.Disconnected, () => clearInterval(rttInterval));
 
         try {
             console.log(`Connecting to LiveKit: ${connectUrl}`);
             await room.connect(connectUrl, token);
             setIsConnected(true);
             setAgentStatus('Agent is joining...');
+
+            // Enable camera by default
+            enableCamera();
 
             // Publish mic with retry or check
             try {
@@ -339,16 +534,49 @@ const App: React.FC = () => {
         publication: RemoteTrackPublication,
         participant: RemoteParticipant
     ) => {
+        console.log("Track received:", track.kind);
+        console.log("Participant:", participant.identity);
+
+        if (track.kind === Track.Kind.Video && isAvatarWorker(participant)) {
+            console.log("Attaching avatar video track");
+            attachAvatarTrack(track);
+            return;
+        }
+
         if (track.kind === Track.Kind.Audio) {
             const audioEl = document.getElementById('agent-audio') as HTMLAudioElement;
             if (audioEl) {
                 track.attach(audioEl);
+                audioEl.play().catch(e => console.warn('Audio play blocked:', e));
             }
-            if (track instanceof RemoteAudioTrack || (track.kind === Track.Kind.Audio)) {
-                setupAgentVisualizer(track as RemoteAudioTrack);
+
+            if (track instanceof RemoteAudioTrack) {
+                setupAgentVisualizer(track);
             }
+            console.log('[AUDIO] Remote audio track attached ✅');
         }
     };
+
+    function attachAvatarTrack(track: RemoteTrack) {
+        const tryAttach = () => {
+            const vid = avatarVideoRef.current;
+            if (!vid) {
+                console.log("[AVATAR] Video element not ready, retrying...");
+                setTimeout(tryAttach, 200);
+                return;
+            }
+
+            track.attach(vid);
+            vid.style.display = 'block';
+            vid.play().catch((e) => console.warn("Video auto-play blocked:", e));
+            console.log("[AVATAR] Video track attached ✅");
+
+            const placeholder = document.getElementById('avatar-placeholder');
+            if (placeholder) placeholder.style.display = 'none';
+        };
+
+        tryAttach();
+    }
 
     const handleTrackUnsubscribed = (
         track: RemoteTrack,
@@ -356,16 +584,22 @@ const App: React.FC = () => {
         participant: RemoteParticipant
     ) => {
         track.detach();
+
+        if (isAvatarWorker(participant) && track.kind === Track.Kind.Video) {
+            const vid = document.getElementById('avatar-video') as HTMLVideoElement;
+            const placeholder = document.getElementById('avatar-placeholder');
+            if (vid) vid.style.display = 'none';
+            if (placeholder) placeholder.style.display = 'flex';
+        }
     };
 
     const handleParticipantDisconnected = (participant: Participant) => {
-        // If the agent (interviewer) disconnects, consider the interview finished naturally
-        // CRITICAL: use stateRef.current (NOT the `state` closure variable) so we always
-        // read the latest state value. Without this, if eval already arrived and set state
-        // to 'completed', the stale closure still sees 'live' and re-triggers 'pending-eval',
-        // causing the spinning "Analyzing" screen to reappear after the report was shown.
-        if (participant.identity?.toLowerCase().includes('agent') ||
-            participant.identity?.toLowerCase().includes('interviewer')) {
+        // Filter out the avatar worker disconnecting as it shouldn't end the interview if it drops
+        // Beyond Presence avatars usually have "bey" or "avatar" in their identity
+        const identity = participant.identity?.toLowerCase() || '';
+        const isAvatar = identity.includes('avatar') || identity.includes('bey');
+
+        if (!isAvatar && (identity.includes('agent') || identity.includes('interviewer'))) {
             if (stateRef.current !== 'completed') {
                 setState('pending-eval');
                 stateRef.current = 'pending-eval';
@@ -379,7 +613,9 @@ const App: React.FC = () => {
         try {
             const data = JSON.parse(decoder.decode(payload));
 
-            if (data.type === 'evaluation' && data.data) {
+            if (data.type === 'beep') {
+                playBeep();
+            } else if (data.type === 'evaluation' && data.data) {
                 setEvalData(data.data);
                 if (data.data.individual_answers) {
                     setAnswersLog(data.data.individual_answers);
@@ -579,8 +815,50 @@ const App: React.FC = () => {
         addToast(muted ? 'Microphone muted' : 'Microphone live', muted ? 'warning' : 'success');
     };
 
+    const enableCamera = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 1280, height: 720, facingMode: 'user' },
+                audio: false
+            });
+            cameraStreamRef.current = stream;
+            setCameraEnabled(true);
+            const selfVideo = document.getElementById('self-video') as HTMLVideoElement;
+            if (selfVideo) {
+                selfVideo.srcObject = stream;
+                selfVideo.style.display = 'block';
+            }
+            const cameraOffMsg = document.getElementById('camera-off-msg');
+            if (cameraOffMsg) cameraOffMsg.style.display = 'none';
+        } catch (err) {
+            console.error('[CAMERA] getUserMedia failed:', err);
+            addToast('Camera access denied. You can proceed with audio only.', 'error');
+        }
+    };
+
+    const disableCamera = () => {
+        if (cameraStreamRef.current) {
+            cameraStreamRef.current.getTracks().forEach(t => t.stop());
+            cameraStreamRef.current = null;
+        }
+        setCameraEnabled(false);
+        const selfVideo = document.getElementById('self-video') as HTMLVideoElement;
+        if (selfVideo) {
+            selfVideo.srcObject = null;
+            selfVideo.style.display = 'none';
+        }
+        const cameraOffMsg = document.getElementById('camera-off-msg');
+        if (cameraOffMsg) cameraOffMsg.style.display = 'block';
+    };
+
+    const toggleCamera = () => {
+        if (cameraEnabled) disableCamera();
+        else enableCamera();
+    };
+
     const handleLeave = () => {
         if (window.confirm('End the interview? Your progress will be saved.')) {
+            disableCamera();
             roomRef.current?.disconnect();
             setState('setup');
             // Reset state
@@ -591,6 +869,7 @@ const App: React.FC = () => {
     };
 
     const restartInterview = () => {
+        disableCamera();
         setState('setup');
         setTranscript([]);
         setAnswersLog([]);
@@ -662,7 +941,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="form-full">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <label style={{ marginBottom: 0 }}>Resume Agent Context</label>
+                            <label style={{ marginBottom: 0 }}>Resume Content</label>
                             <div className="method-toggle">
                                 <button
                                     type="button"
@@ -757,13 +1036,74 @@ const App: React.FC = () => {
         </div>
     );
 
+    const renderConnectingOverlay = () => (
+        <div className="connecting-overlay">
+            {loadingPhase === 0 && (
+                <div className="co-phase co-phase-a">
+                    <div className="co-title">
+                        Getting ready for <strong>{formData.name || 'you'}</strong>
+                        {formData.jobTitle ? <span className="co-role"> · {formData.jobTitle}</span> : ''}
+                    </div>
+                    <div className="co-steps">
+                        {LOADING_STEPS.map((step, i) => (
+                            <div key={i} className={`co-step ${visibleSteps > i ? 'co-step-visible' : ''}`}>
+                                <span className="co-step-icon">
+                                    {visibleSteps > i ? '✅' : <span className="co-step-spinner" />}
+                                </span>
+                                <span className="co-step-label">{step.icon} {step.label}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {loadingPhase === 1 && (
+                <div className="co-phase co-phase-b">
+                    <div className="co-tip-header">While you wait — quick tips</div>
+                    <div className="co-tip-card">
+                        <div className="co-tip-icon">{INTERVIEW_TIPS[tipIndex].icon}</div>
+                        <div className="co-tip-body">
+                            <strong>{INTERVIEW_TIPS[tipIndex].bold}</strong>
+                            <p>{INTERVIEW_TIPS[tipIndex].body}</p>
+                        </div>
+                    </div>
+                    <div className="co-tip-dots">
+                        {INTERVIEW_TIPS.map((_, i) => (
+                            <span key={i} className={`co-dot ${i === tipIndex ? 'co-dot-active' : ''}`} />
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {loadingPhase === 2 && (
+                <div className="co-phase co-phase-c">
+                    <div className="co-pulse-ring">
+                        <div className="co-pulse-inner">
+                            <Mic size={32} color="var(--primary)" />
+                        </div>
+                    </div>
+                    <div className="co-ready-title">Your AI interviewer is ready</div>
+                    <div className="co-ready-sub">A quick sound check will begin shortly — make sure your mic is on.</div>
+                </div>
+            )}
+        </div>
+    );
+
     const renderLive = () => (
         <div className="card session-card-animate" style={{ padding: '0', overflow: 'hidden' }}>
             <div style={{ padding: '24px', borderBottom: '1px solid var(--border)' }}>
                 <div className="progress-container" style={{ marginBottom: '0' }}>
                     <div className="progress-label">
-                        <span style={{ fontWeight: '700', color: 'var(--primary)' }}>SESSION IN PROGRESS</span>
-                        <span>Question {answeredCount + 1} of {totalQuestions}</span>
+                        <span style={{ fontWeight: '700', color: 'var(--primary)' }}>
+                            {state === 'connecting' ? 'ESTABLISHING CONNECTION' :
+                                state === 'countdown' ? 'PREPARING SESSION' :
+                                    'SESSION IN PROGRESS'}
+                        </span>
+                        <span>
+                            {state === 'live' ? `Question ${answeredCount + 1} of ${totalQuestions}` :
+                                state === 'connecting' ? 'Waiting for AI...' :
+                                    'GET READY'}
+                        </span>
                     </div>
                     <div className="progress-bar">
                         <motion.div
@@ -777,59 +1117,85 @@ const App: React.FC = () => {
             </div>
 
             <div style={{ padding: '24px' }}>
-                <div className="viz-row" style={{ background: 'var(--primary-light)', padding: '20px', borderRadius: '16px', marginBottom: '24px' }}>
-                    <div className={`avatar ${isAgentSpeaking ? 'speaking' : ''}`}>🤖</div>
-                    <div className="viz-info">
-                        <div className="viz-name">{formData.interviewerName}</div>
-                        <div className="viz-status">{agentStatus}</div>
-                        {agentStatus.includes('thinking') && (
-                            <div className="thinking"><i></i><i></i><i></i></div>
-                        )}
-                    </div>
-                    <div className="agent-vol">
-                        {agentVolume.map((v, i) => (
-                            <motion.div
-                                key={i}
-                                className="agent-vol-bar"
-                                animate={{ height: isAgentSpeaking ? v * 2 + 4 : 4 }}
-                                transition={{ type: 'spring', stiffness: 300 }}
+                <div className="interview-split">
+                    <div className="interview-video-col">
+                        <div id="avatar-panel" className="avatar-panel">
+                            {/* Full-screen overlay is now handled at the root return */}
+                            <div id="avatar-placeholder" style={{ display: state === 'connecting' ? 'none' : undefined }}>
+                                {state === 'countdown' ? (
+                                    <motion.div
+                                        key={countdown}
+                                        initial={{ scale: 0.5, opacity: 0 }}
+                                        animate={{ scale: 1, opacity: 1 }}
+                                        style={{ fontSize: '5rem', fontWeight: '800', color: 'var(--primary)' }}
+                                    >
+                                        {countdown}
+                                    </motion.div>
+                                ) : (
+                                    <>
+                                        <div className="avatar-spinner"></div>
+                                        <span>Connecting interviewer...</span>
+                                    </>
+                                )}
+                            </div>
+                            <video
+                                ref={avatarVideoRef}
+                                id="avatar-video"
+                                autoPlay
+                                playsInline
+                                style={{
+                                    width: "100%",
+                                    height: "100%",
+                                    objectFit: "cover",
+                                    borderRadius: "12px",
+                                    display: 'none'
+                                }}
                             />
-                        ))}
-                    </div>
-                </div>
+                            <div id="avatar-nametag">
+                                <div className="avatar-speaking-dot" id="avatar-speaking-dot"></div>
+                                <span id="interviewer-name-tag">{formData.interviewerName} · Interviewer</span>
+                            </div>
 
-                <div className="meta-row">
-                    <div className="q-chip">
-                        <div className="label"><MessageSquare size={14} style={{ marginRight: '6px' }} /> CURRENT QUESTION</div>
-                        <div className="value">{currentQuestion}</div>
-                    </div>
-                    <div className={`timer-chip ${timeLeft < 60 ? 'warning' : ''}`}>
-                        <div className="label"><Clock size={14} style={{ marginRight: '6px' }} /> TIME REMAINING</div>
-                        <div className="value">{formatTime(timeLeft)}</div>
-                    </div>
-                </div>
-
-                <div className={`user-viz-row ${isUserSpeaking ? 'listening' : ''}`}>
-                    <div className="user-avatar">
-                        {micMuted ? <MicOff size={20} color="var(--danger)" /> : <Mic size={20} color="var(--primary)" />}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--muted)', marginBottom: '8px', letterSpacing: '0.5px' }}>CANDIDATE AUDIO</div>
-                        <div className="user-bars">
-                            {userVolume.map((v, i) => (
-                                <motion.div
-                                    key={i}
-                                    className="user-bar"
-                                    animate={{ height: isUserSpeaking ? v * 1.5 + 4 : 4 }}
-                                    transition={{ type: 'spring', stiffness: 400 }}
-                                />
-                            ))}
                         </div>
                     </div>
-                    <button className={`mic-btn ${micMuted ? 'off' : 'on'}`} onClick={toggleMic}>
-                        <div className="mic-dot"></div>
-                        <span>{micMuted ? 'Unmute' : 'Mute'}</span>
-                    </button>
+
+                    <div className="interview-transcript-col">
+                        <div id="self-view-panel">
+                            <div id="camera-off-msg">📷 Camera off</div>
+                            <video id="self-video" autoPlay playsInline muted style={{ display: 'none', width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}></video>
+                            <div id="self-nametag">You</div>
+                        </div>
+
+                        <div className={`user-viz-row ${isUserSpeaking ? 'listening' : ''}`} style={{ margin: '16px 0 0 0', padding: '12px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                            <div className="user-avatar" style={{ transform: 'scale(0.85)' }}>
+                                {micMuted ? <MicOff size={18} color="var(--danger)" /> : <Mic size={18} color="var(--primary)" />}
+                            </div>
+                            <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: '0.65rem', fontWeight: '700', color: 'var(--muted)', marginBottom: '4px', letterSpacing: '0.5px' }}>YOUR AUDIO</div>
+                                <div className="user-bars">
+                                    {userVolume.slice(0, 10).map((v, i) => (
+                                        <motion.div
+                                            key={i}
+                                            className="user-bar"
+                                            animate={{ height: isUserSpeaking ? v + 2 : 2 }}
+                                            transition={{ type: 'spring', stiffness: 400 }}
+                                            style={{ width: '3px', background: isUserSpeaking ? 'var(--success)' : 'var(--muted)', opacity: isUserSpeaking ? 1 : 0.5 }}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
+                            <button className={`cam-btn ${cameraEnabled ? 'on' : 'off'}`} style={{ flex: 1 }} onClick={toggleCamera}>
+                                {cameraEnabled ? '📷 Camera On' : '📷 Camera Off'}
+                            </button>
+                            <button className={`mic-btn ${micMuted ? 'off' : 'on'}`} style={{ flex: 1, padding: '7px 14px', fontSize: '12px' }} onClick={toggleMic}>
+                                <div className="mic-dot" style={{ width: '6px', height: '6px' }}></div>
+                                <span>{micMuted ? 'Unmute' : 'Mute'}</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div style={{ marginTop: '24px' }}>
@@ -858,6 +1224,9 @@ const App: React.FC = () => {
                         <Square size={18} fill="white" /> End Interview
                     </button>
                 </div>
+
+                {/* Hidden audio element for avatar */}
+                <audio id="avatar-audio" autoPlay></audio>
             </div>
         </div>
     );
@@ -967,39 +1336,64 @@ const App: React.FC = () => {
     };
 
     const renderPendingEval = () => (
-        <div className="card" style={{ textAlign: 'center', padding: '60px' }}>
+        <div className="card pending-eval-card" style={{ textAlign: 'center', padding: '60px', position: 'relative', overflow: 'hidden' }}>
+            <div className="synthesis-scan-bar"></div>
+            
             <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-                style={{ fontSize: '3rem', marginBottom: '24px' }}
+                animate={{ 
+                    y: [0, -10, 0],
+                    rotate: [0, 5, -5, 0]
+                }}
+                transition={{ duration: 4, repeat: Infinity }}
+                style={{ fontSize: '4rem', marginBottom: '24px', display: 'inline-block' }}
             >
-                ⚙️
+                📑
             </motion.div>
-            <h2 style={{ marginBottom: '12px' }}>Analyzing Your Session</h2>
-            <p style={{ color: 'var(--muted)', maxWidth: '400px', margin: '0 auto', lineHeight: 1.6 }}>
-                Our AI is currently synthesizing your responses and calculating performance metrics. This usually takes around 15 seconds.
+            
+            <h2 style={{ marginBottom: '12px', fontSize: '1.8rem' }}>Synthesizing Your Report</h2>
+            <p style={{ color: 'var(--muted)', maxWidth: '450px', margin: '0 auto', lineHeight: 1.6, fontSize: '1.05rem' }}>
+                We are analyzing your patterns, communication style, and technical depth to generate a comprehensive 360° feedback report.
             </p>
-            <div className="thinking" style={{ justifyContent: 'center', marginTop: '32px' }}><i></i><i></i><i></i></div>
+            
+            <div className="synthesis-progress-container">
+                <div className="synthesis-progress-track">
+                    <motion.div 
+                        className="synthesis-progress-fill"
+                        animate={{ width: ['0%', '95%'] }}
+                        transition={{ duration: 15, ease: "linear" }}
+                    />
+                </div>
+                <div className="synthesis-status">
+                    <motion.span
+                        animate={{ opacity: [0, 1, 0] }}
+                        transition={{ duration: 2, repeat: Infinity }}
+                    >
+                        Crunching interview data...
+                    </motion.span>
+                </div>
+            </div>
         </div>
     );
 
-    const renderCountdown = () => (
-        <div className="card" style={{ textAlign: 'center', padding: '80px 20px' }}>
-            <p style={{ color: 'var(--primary)', fontWeight: '700', letterSpacing: '2px', fontSize: '0.9rem' }}>PREPARING INTERVIEWER</p>
-            <motion.div
-                key={countdown}
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                style={{ fontSize: '8rem', fontWeight: '800', color: 'var(--primary)', margin: '20px 0' }}
-            >
-                {countdown}
-            </motion.div>
-            <p style={{ color: 'var(--muted)' }}>The session will begin as soon as the interviewer is ready.</p>
-        </div>
-    );
+
 
     return (
         <div className="app">
+            <AnimatePresence>
+                {state === 'connecting' && (
+                    <motion.div
+                        key="loading-overlay"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.8, ease: "easeInOut" }}
+                        style={{ position: 'fixed', inset: 0, zIndex: 9999 }}
+                    >
+                        {renderConnectingOverlay()}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
             <header className="header">
                 <div className="logo">
                     <div className="logo-icon">🚀</div>
@@ -1008,33 +1402,65 @@ const App: React.FC = () => {
                 <div className={`badge ${state === 'live' ? 'badge-live' : state === 'completed' ? 'badge-done' : 'badge-idle'}`}>
                     {state === 'live' ? 'Recording Live' : state === 'completed' ? 'Interview Ended' : 'System Ready'}
                 </div>
+
+                {(state === 'live' || state === 'connecting' || state === 'countdown') && (
+                    <div className="connectivity-status">
+                        <div className={`signal-bars quality-${connectionQuality.toLowerCase()}`}>
+                            <div className="bar bar-1"></div>
+                            <div className="bar bar-2"></div>
+                            <div className="bar bar-3"></div>
+                            <div className="bar bar-4"></div>
+                        </div>
+                        <span className="latency-text">{latency}ms</span>
+                        {connectionQuality === ConnectionQuality.Poor ? (
+                            <WifiOff size={14} className="wifi-icon poor" />
+                        ) : (
+                            <Wifi size={14} className="wifi-icon" />
+                        )}
+                    </div>
+                )}
             </header>
 
             <main className="dashboard-container">
-                <aside className="sidebar">
+                <aside className={`sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+                    <button 
+                        className="sidebar-toggle" 
+                        onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                        title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                    >
+                        {isSidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                    </button>
+
                     <div className="sidebar-nav">
-                        <div className={`nav-item ${state === 'setup' ? 'active' : ''}`} onClick={() => state === 'completed' && restartInterview()}>
+                        <div className={`nav-item ${state === 'setup' ? 'active' : ''}`} onClick={() => { if (state === 'completed' || state === 'error') restartInterview(); }}>
                             <LayoutDashboard size={20} />
-                            <span>Dashboard</span>
+                            {!isSidebarCollapsed && <span>Dashboard</span>}
                         </div>
-                        <div className={`nav-item ${state === 'live' ? 'active' : ''}`}>
-                            <MessageSquare size={20} />
-                            <span>Interview</span>
+                        <div className={`nav-item ${state === 'live' || state === 'connecting' || state === 'countdown' ? 'active' : ''}`}>
+                            <div className="nav-icon-wrapper">
+                                <MessageSquare size={20} />
+                                {state === 'live' && <span className="live-pulse"></span>}
+                            </div>
+                            {!isSidebarCollapsed && <span>Interview {state === 'live' && <span className="live-tag">LIVE</span>}</span>}
                         </div>
-                        <div className={`nav-item ${state === 'completed' ? 'active' : ''}`}>
+                        <div className={`nav-item ${state === 'completed' || state === 'pending-eval' ? 'active' : ''}`}>
                             <ClipboardList size={20} />
-                            <span>Report</span>
+                            {!isSidebarCollapsed && <span>Report</span>}
                         </div>
                     </div>
 
-                    <div style={{ marginTop: 'auto', padding: '16px', background: 'var(--primary-light)', borderRadius: '16px', fontSize: '0.85rem' }}>
-                        <div style={{ fontWeight: '700', color: 'var(--primary)', marginBottom: '8px', display: 'flex', alignItems: 'center' }}>
-                            <Info size={16} style={{ marginRight: '6px' }} /> Pro Tip
+                    {!isSidebarCollapsed ? (
+                        <div className="sidebar-tip">
+                            <div className="tip-header">
+                                <Zap size={16} /> Pro Tip
+                            </div>
+                            <p>You can ask for clarification if a question is unclear.</p>
                         </div>
-                        <p style={{ color: 'var(--text)', lineHeight: 1.5, opacity: 0.8 }}>
-                            You can ask the interviewer for clarification if a question is unclear.
-                        </p>
-                    </div>
+                    ) : (
+                        <div className="sidebar-tip-collapsed">
+                            <Zap size={20} color="var(--primary)" />
+                        </div>
+                    )}
                 </aside>
 
                 <section className="dashboard-content">
@@ -1051,37 +1477,12 @@ const App: React.FC = () => {
                             </motion.div>
                         )}
 
-                        {state === 'connecting' && (
+                        {(state === 'connecting' || state === 'countdown' || state === 'live') && (
                             <motion.div
-                                key="connecting"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                className="card"
-                                style={{ textAlign: 'center', padding: '60px' }}
-                            >
-                                <div className="thinking" style={{ justifyContent: 'center', marginBottom: '20px' }}><i></i><i></i><i></i></div>
-                                <p style={{ fontSize: '1.2rem', fontWeight: '600', color: 'var(--primary)' }}>Establishing Secure Connection</p>
-                                <p style={{ color: 'var(--muted)', marginTop: '8px' }}>Waiting for AI Interviewer to join...</p>
-                            </motion.div>
-                        )}
-
-                        {state === 'countdown' && (
-                            <motion.div
-                                key="countdown"
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                exit={{ scale: 1.2, opacity: 0 }}
-                                transition={{ type: 'spring', damping: 12 }}
-                            >
-                                {renderCountdown()}
-                            </motion.div>
-                        )}
-
-                        {state === 'live' && (
-                            <motion.div
-                                key="live"
+                                key="session"
                                 initial={{ opacity: 0, scale: 0.98 }}
                                 animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 1.02 }}
                                 transition={{ duration: 0.5 }}
                             >
                                 {renderLive()}

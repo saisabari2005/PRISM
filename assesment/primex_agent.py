@@ -975,9 +975,13 @@ class PrimEXAgent(Agent):
         """
         state = self._state
         state.agent_speaking = True
+        t0 = time.monotonic()
         try:
+            # session.say() is fully awaitable — blocks until the avatar confirms
+            # PlaybackFinished. No extra sleep needed here.
             await self.session.say(text, allow_interruptions=allow_interruptions)
-            await asyncio.sleep(TTS_DRAIN_BUFFER_S)
+            t1 = time.monotonic()
+            logger.debug(f"[TTS] Say completed in {t1-t0:.2f}s")
         finally:
             state.agent_speaking = False
             state.tts_end_at     = time.monotonic()
@@ -987,9 +991,17 @@ class PrimEXAgent(Agent):
                 state.question_asked_at = _t
                 state.reprompt_given    = False
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # ENTRY
-    # ─────────────────────────────────────────────────────────────────────────
+    # ── Block LLM auto-replies ─────────────────────────────────────────────
+    # PrimEXAgent manages ALL speech via explicit _say() calls.
+    # Without this override the AgentSession would route every user turn through
+    # Groq LLM → token stream → Deepgram TTS chunks → lip-sync, producing
+    # 50-300 ms micro-silences between token batches that cause stutter.
+    def llm_node(self, chat_ctx, tools, model_settings):
+        async def _empty():
+            if False: yield ""
+        return _empty()
+
+
     async def on_enter(self) -> None:
         state = self._state
         state.started_at     = time.monotonic()
@@ -1434,28 +1446,31 @@ async def session_handler(ctx: JobContext) -> None:
     state.questions = await generate_questions(state.domain, state.resume_text)
     logger.info(f"[QGEN] {len(state.questions)} questions ready for domain='{state.domain}'")
 
-    session = AgentSession[SessionState](
+    session = AgentSession[PrimEXState](
     stt=deepgram.STT(
-        model="nova-2",
+        model="nova-3",
         language="en-US",
-        smart_format=False,
+        smart_format=True,
         interim_results=False,
     ),
     llm=groq.LLM(
         model="llama-3.1-8b-instant",
-        temperature=0.3,
+        temperature=0.1,
     ),
     tts=deepgram.TTS(
         model="aura-2-stella-en",
         encoding="linear16",    # raw PCM — cleanest audio
         sample_rate=24000,      # matches Aura 2 native rate
     ),
+    # min_silence_duration=1.2 s guards against AEC bleed:
+    # the agent's own voice leaks through the echo canceller and can fire
+    # false VAD "user speaking" events mid-sentence. 1.2 s suppresses this
+    # without adding perceptible latency to turn detection.
     vad=silero.VAD.load(
-        min_silence_duration=2.5,
+        min_silence_duration=1.2,
         min_speech_duration=0.4,
         activation_threshold=0.70,
     ),
-    turn_detection=MultilingualModel(unlikely_threshold=EOU_THRESHOLD),
     userdata=state,
     )
 
