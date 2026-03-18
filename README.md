@@ -6,12 +6,15 @@
 
 ## ✨ Features
 
-- **🚀 Real-time Voice Interaction**: Sub-second latency using LiveKit WebRTC.
-- **🧠 Intelligent Question Generation**: Dynamically generates tailored technical questions based on Job Title and Resume using Llama 3.
-- **⏱️ Precise Answer Detection**: Advanced VAD (Voice Activity Detection) and silence-based turn-taking logic.
-- **📊 Comprehensive Evaluation**: Generates detailed PDF-ready reports with scores, logic assessment, and improvement suggestions.
-- **🎨 Premium UI/UX**: Modern Glassmorphism design with React, Framer Motion, and real-time audio visualizers.
-- **🗃️ Persistent Storage**: Full interview transcripts and scores saved in PostgreSQL.
+- **🚀 Real-time Voice Interaction**: Sub-second latency using LiveKit WebRTC for natural conversations.
+- **🖥️ Full-Screen Dashboard**: Professional workspace layout with 100% viewport utilization.
+- **↔️ Collapsible Sidebar**: Interactive navigation with "LIVE" badges and adaptive pulse indicators.
+- **🧠 Intelligent Question Flows**: Tailored technical questions based on Job Title and Resume with difficulty-aware logic.
+- **⚡ Enhanced STT Flow**: Optimized transcription guard windows and word-count logic for higher accuracy.
+- **🎥 Always-On Camera**: Seamless automated camera engagement upon interview launch.
+- **✨ Premium Visual Polish**: Scanning animations for report synthesis, bouncing-dot HUDs, and elastic layout transitions.
+- **📊 Comprehensive Evaluation**: PDF-ready reports with skill scores, strengths/weaknesses, and growth plans.
+- **🗃️ Persistent Storage**: Secure PostgreSQL logging of full transcripts and interview metadata.
 
 ---
 
