@@ -46,7 +46,7 @@ class AIAnalyzer:
     
     # Versioning constants — change these when prompt/scoring logic changes
     # This invalidates stale cache entries automatically
-    PROMPT_VERSION = "v9_final_fix"
+    PROMPT_VERSION = "v10_resume_verify"
     SCORING_VERSION = "v2_1000scale"
     
     def _get_cache_key(self, resume_text: str, job_description: Optional[str]) -> str:
@@ -132,20 +132,24 @@ class AIAnalyzer:
             )
             
             # Using await here keeps the event loop free
-            response = await asyncio.to_thread(
-                self.client.chat.completions.create,
-                model=self.model,
-                messages=[
-                    {
-                        "role": "system", 
-                        "content": "You are an Expert Career Analyst and Resume Strategist. Your goal is to provide a deep, critical analysis of a resume. Detect skill matches, identify critical gaps, suggest high-impact improvements, and provide a brutally honest summary. Respond with ONLY valid JSON. No commentary, no explanation, no markdown."
-                    },
-                    {"role": "user", "content": current_prompt}
-                ],
-                temperature=temp,
-                max_tokens=4000  # Sufficient for structured JSON output
-            )
-            content = response.choices[0].message.content
+            try:
+                response = await asyncio.to_thread(
+                    self.client.chat.completions.create,
+                    model=self.model,
+                    messages=[
+                        {
+                            "role": "system", 
+                            "content": "You are an Expert Career Analyst and Resume Strategist. First, verify if the provided text is a real resume. If not, flag it. Respond with ONLY valid JSON. No commentary, no explanation, no markdown."
+                        },
+                        {"role": "user", "content": current_prompt}
+                    ],
+                    temperature=temp,
+                    max_tokens=4000  # Sufficient for structured JSON output
+                )
+                content = response.choices[0].message.content
+            except Exception as e:
+                raise e
+            
             
             # Log the response (truncated in log but has metadata)
             proc_logger.log_llm_response(
@@ -178,6 +182,12 @@ class AIAnalyzer:
             # Convert Pydantic model to dict for backward compatibility
             result = to_dict(validated_response)
             
+            # Check if this is actually a resume
+            if not result.get("is_resume", True):
+                reason = result.get("rejection_reason", "The provided document does not appear to be a valid resume.")
+                logger.warning(f"File rejected by LLM: {reason}")
+                raise ValueError(f"Invalid Resume File: {reason}")
+            
             # Add placeholder scores (will be filled by deterministic_scorer.py)
             result["overall_score"] = 0
             result["job_match_percentage"] = 0
@@ -192,6 +202,9 @@ class AIAnalyzer:
                 
             return result
             
+        except ValueError:
+            # Re-raise validation errors so the API can return a 400
+            raise
         except Exception as e:
             logger.error(f"[CRITICAL] All LLM retries failed: {e}", exc_info=True)
             return self._get_default_analysis(str(e))
@@ -238,6 +251,7 @@ class AIAnalyzer:
         
         return f"""Perform a deep analysis of this resume against the JD. 
 Detect matched skills, missing requirements, actionable improvements, and provide a summary.
+CRITICAL: If the input is NOT a resume (e.g., source code, recipes, news, etc.), set 'is_resume' to false and explain why.
 
 JD: {safe_jd}
 
@@ -245,6 +259,8 @@ RESUME: {safe_resume}
 
 JSON SCHEMA (all fields required):
 {{
+  "is_resume": bool,
+  "rejection_reason": "if is_resume is false, explain why it is not a resume",
   "extracted_skills": [{{"name": "Skill", "category": "technical|soft", "matched": bool, "evidence": "quote"}}],
   "jd_requirements_met": [{{"requirement": "Req", "evidence": "quote"}}],
   "jd_requirements_missing": [{{"requirement": "Req", "why_missing": "reason"}}],
@@ -291,6 +307,7 @@ YOUR TASK:
 1. SKILL ANALYSIS: Categorize skills and flag if they match the JD requirements.
 2. IMPROVEMENTS: Suggest 3-5 concrete, actionable fixes with clear issues and suggestions.
 3. SUMMARY: Provide a brutally honest verdict, strengths, critical gaps, and clear next steps.
+4. VERIFICATION: If 'RESUME CONTENT' is not a resume (e.g., code, recipes, gibberish), set 'is_resume' to false and explain.
         
 {jd_context}
         
@@ -308,6 +325,8 @@ MANDATORY OUTPUT RULES:
 RESPOND WITH THIS JSON:
 ══════════════════════════════════════════════════════════════════
 {{
+    "is_resume": bool,
+    "rejection_reason": "If is_resume is false, explain why (e.g., 'This is a recipe', 'This is a code file'). If true, leave null.",
     "extracted_skills": [
         {{"name": "Skill Name", "category": "technical|soft", "matched": bool, "evidence": "context"}}
     ],

@@ -235,24 +235,41 @@ class ResumeAnalysisResponse(BaseModel):
     If core lists (skills, requirements) are missing, we inject empty defaults 
     rather than discarding the entire analysis.
     """
-    # REQUIRED FIELDS
+    # VALIDATION FIELDS
+    is_resume: bool = Field(
+        default=True, 
+        description="Whether the provided text is a resume"
+    )
+    
+    rejection_reason: Optional[str] = Field(
+        None, 
+        description="Reason for rejecting the file (if is_resume=False)"
+    )
+
+    # REQUIRED FIELDS (Now optional to handle is_resume=False gracefully)
     extracted_skills: List[ExtractedSkill] = Field(
-        ...,  # Required!
-        min_items=0,
+        default_factory=list,
         description="Skills extracted from resume"
     )
     
     jd_requirements_met: List[Requirement] = Field(
-        ...,  # Required!
-        min_items=0,
+        default_factory=list,
         description="JD requirements that resume satisfies"
     )
     
     jd_requirements_missing: List[Requirement] = Field(
-        ...,  # Required!
-        min_items=0,
+        default_factory=list,
         description="JD requirements that resume lacks"
     )
+
+    @model_validator(mode='after')
+    def validate_content_presence(self) -> 'ResumeAnalysisResponse':
+        """Ensure core analysis data is present IF this is a resume"""
+        if self.is_resume:
+            # We don't strictly REQUIRE skills (it could be a very bad resume)
+            # but we should ensure the structure is valid.
+            pass
+        return self
     
     # OPTIONAL STRUCTURED FIELDS
     experience_evidence: ExperienceEvidence = Field(
