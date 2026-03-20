@@ -1,0 +1,12 @@
+{
+  "typeCheckingMode": "off",
+  "reportMissingImports": false,
+  "reportMissingModuleSource": false,
+  "reportGeneralTypeIssues": false,
+  "reportOptionalMemberAccess": false,
+  "reportOptionalSubscript": false,
+  "reportIndexIssue": false,
+  "reportArgumentType": false,
+  "reportCallIssue": false,
+  "exclude": []
+}

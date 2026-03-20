@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PRISM v2 — API Endpoint Tester</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px}
+h1{font-size:28px;font-weight:800;background:linear-gradient(135deg,#3b82f6,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px}
+.subtitle{color:#94a3b8;margin-bottom:24px}
+.token-section{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px;margin-bottom:24px}
+.token-section label{font-weight:600;display:block;margin-bottom:8px;color:#94a3b8;font-size:13px;text-transform:uppercase;letter-spacing:0.5px}
+.token-section textarea{width:100%;height:60px;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:12px;resize:vertical}
+.token-section input{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:13px;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.test-card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px;transition:border-color .2s}
+.test-card:hover{border-color:#3b82f6}
+.test-card h3{font-size:15px;margin-bottom:4px;color:#f1f5f9}
+.test-card .method{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;margin-right:6px}
+.method.get{background:#065f46;color:#6ee7b7}
+.method.post{background:#7c2d12;color:#fdba74}
+.method.put{background:#1e3a8a;color:#93c5fd}
+.test-card .path{font-family:monospace;color:#94a3b8;font-size:13px;margin-bottom:12px}
+.test-card button{padding:8px 18px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer;font-size:13px;transition:background .15s}
+.test-card button:hover{background:#2563eb}
+.test-card button:disabled{background:#475569;cursor:not-allowed}
+.result{margin-top:12px;padding:10px;border-radius:8px;font-family:monospace;font-size:12px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.result.ok{background:#064e3b;border:1px solid #065f46;color:#6ee7b7}
+.result.err{background:#450a0a;border:1px solid #7f1d1d;color:#fca5a5}
+.result.pending{background:#1e293b;border:1px solid #334155;color:#94a3b8}
+.status-bar{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.status-chip{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600}
+.status-chip.pass{background:#065f46;color:#6ee7b7}
+.status-chip.fail{background:#7f1d1d;color:#fca5a5}
+.status-chip.total{background:#1e3a5a;color:#93c5fd}
+@media(max-width:768px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<h1>🔬 PRISM v2 — API Endpoint Tester</h1>
+<p class="subtitle">Test all backend endpoints in sequence. Paste your access token and click each test.</p>
+
+<div class="token-section">
+    <label>Access Token (paste from Cognito)</label>
+    <textarea id="token" placeholder="eyJraWQi..."></textarea>
+    <label style="margin-top:12px">API Base URL</label>
+    <input id="api_base" value="https://i2vn1wunf5.execute-api.ap-south-1.amazonaws.com" />
+</div>
+
+<div class="status-bar" id="statusBar">
+    <span class="status-chip total" id="totalChip">Tests: 0/0</span>
+</div>
+
+<div class="grid" id="tests"></div>
+
+<script>
+const tests = [
+    {id:'t1', label:'Admin — Get Profile', method:'GET', path:'/user/profile', role:'ADMIN'},
+    {id:'t2', label:'Admin — Get Analytics', method:'GET', path:'/admin/analytics/overview', role:'ADMIN'},
+    {id:'t3', label:'Admin — Analytics (domain filter)', method:'GET', path:'/admin/analytics/overview?domain=aiml', role:'ADMIN'},
+    {id:'t4', label:'Admin — Create HOD', method:'POST', path:'/admin/create-hod', role:'ADMIN',
+     body:{email:'testhod001@prism.edu', temp_password:'TestHod@2024', full_name:'Dr. Test HOD', department_id:'CSE'}},
+    {id:'t5', label:'HOD — Get Profile', method:'GET', path:'/user/profile', role:'HOD'},
+    {id:'t6', label:'HOD — Create Student', method:'POST', path:'/hod/create-student', role:'HOD',
+     body:{email:'teststudent001@prism.edu', temp_password:'TestStudent@2024', full_name:'Arjun Test', reg_no:'21CS099'}},
+    {id:'t7', label:'HOD — Dept Ranking', method:'GET', path:'/hod/department/ranking', role:'HOD'},
+    {id:'t8', label:'Student — Get Profile', method:'GET', path:'/user/profile', role:'STUDENT'},
+    {id:'t9', label:'Student — Update Profile', method:'PUT', path:'/student/profile', role:'STUDENT',
+     body:{phone:'9876543210', date_of_birth:'2003-05-15', gender:'Male', city:'Chennai', state:'Tamil Nadu',
+           year_of_study:3, semester:5, current_cgpa:8.5, skills:'Python, React, AWS', placement_willing:true}},
+    {id:'t10', label:'Student — Start Assessment', method:'POST', path:'/student/assessment/start', role:'STUDENT',
+     body:{domain_id:'aiml'}},
+    {id:'t11', label:'Student — Domain Scores', method:'GET', path:'/student/domain-scores', role:'STUDENT'},
+    {id:'t12', label:'RBAC — Student→create-hod (expect 403)', method:'POST', path:'/admin/create-hod', role:'RBAC',
+     body:{email:'x@x.com', temp_password:'X', full_name:'X', department_id:'CSE'}},
+];
+
+let passed=0, failed=0;
+
+function updateBar(){
+    const total = passed+failed;
+    document.getElementById('totalChip').textContent = `Tests: ${total} run | ✅ ${passed} | ❌ ${failed}`;
+}
+
+const grid = document.getElementById('tests');
+tests.forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'test-card';
+    card.innerHTML = `
+        <h3>${t.label}</h3>
+        <div class="path"><span class="method ${t.method.toLowerCase()}">${t.method}</span>${t.path}</div>
+        ${t.body ? `<div style="font-size:11px;color:#64748b;margin-bottom:8px">Body: ${JSON.stringify(t.body).substring(0,80)}${JSON.stringify(t.body).length>80?'...':''}</div>` : ''}
+        <button id="btn_${t.id}" onclick="runTest('${t.id}')">▶ Run</button>
+        <div id="res_${t.id}" class="result pending" style="display:none"></div>
+    `;
+    grid.appendChild(card);
+});
+
+async function runTest(id) {
+    const t = tests.find(x => x.id === id);
+    const token = document.getElementById('token').value.trim();
+    const base = document.getElementById('api_base').value.trim();
+    const btn = document.getElementById('btn_'+id);
+    const res = document.getElementById('res_'+id);
+
+    if (!token) { alert('Paste an access token first!'); return; }
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Running...';
+    res.style.display = 'block';
+    res.className = 'result pending';
+    res.textContent = 'Sending request...';
+
+    try {
+        const opts = {
+            method: t.method,
+            headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+        };
+        if (t.body) opts.body = JSON.stringify(t.body);
+
+        const r = await fetch(base + t.path, opts);
+        const data = await r.json();
+        const status = r.status;
+
+        const isPass = (t.role === 'RBAC') ? (status === 403) : (status < 400);
+
+        res.className = isPass ? 'result ok' : 'result err';
+        res.textContent = `Status: ${status}\n${JSON.stringify(data, null, 2)}`;
+        btn.textContent = isPass ? '✅ Passed' : '❌ Failed';
+
+        if (isPass) passed++; else failed++;
+        updateBar();
+    } catch (e) {
+        res.className = 'result err';
+        res.textContent = `Network Error: ${e.message}\n\nThis usually means CORS is blocking the request or the API is unreachable.`;
+        btn.textContent = '❌ Error';
+        failed++;
+        updateBar();
+    }
+}
+</script>
+</body>
+</html>
