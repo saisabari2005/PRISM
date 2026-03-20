@@ -21,8 +21,7 @@ backend/gpu_status.txt
 
 # Essential Data
 backend/data/*.json
-!backend/data/courses.json
-!backend/data/keywords.json
+!backend/data/skills_database.json
 
 # Web
 node_modules/
