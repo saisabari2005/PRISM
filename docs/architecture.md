@@ -6,9 +6,15 @@ PRISM is an AI-powered institutional platform that assesses student placement re
 
 ## Architecture Diagram
 
+### Flow Diagram (Colour)
+
+![PRISM Architecture Flow Diagram](architecture/architecture-flow.png)
+
+---
+
 ### Black & White Image
 
-![PRISM Architecture Diagram](architecture/architecture-bw.png)
+![PRISM Architecture Diagram (B&W)](architecture/architecture-bw.png)
 
 > Editable source: [`docs/architecture/diagram.mmd`](architecture/diagram.mmd)
 
