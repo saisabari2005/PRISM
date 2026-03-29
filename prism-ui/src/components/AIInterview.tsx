@@ -40,9 +40,7 @@ import {
     FileText,
     Loader2,
     Sparkles,
-    FileSearch,
     Target,
-    TrendingUp,
     ArrowRight
 } from 'lucide-react';
 
@@ -856,7 +854,7 @@ const AIInterview: React.FC = () => {
                                 <Mic size={28} />
                             </div>
                             <div>
-                                <h2 className="service-title" style={{ margin: 0, fontSize: '32px' }}>AI Interview Engine</h2>
+                                <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>AI Interview Engine</h2>
                                 <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Real-time conversational assessment</p>
                             </div>
                         </div>
@@ -866,11 +864,11 @@ const AIInterview: React.FC = () => {
                         <div className="resume-intro-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1.2fr) minmax(280px, 1fr)', gap: '40px', alignItems: 'center' }}>
                             {/* Left Column - Content */}
                             <div className="resume-intro-content">
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24 }}>
-                                    <Sparkles size={14} /> BIOMETRIC AUDIO ENGINE
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24, textTransform: 'uppercase' }}>
+                                    <Sparkles size={14} /> AI-DRIVEN INTERVIEW ENGINE
                                 </div>
                                 
-                                <h1 style={{ fontSize: 36, lineHeight: 1.2, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-0.5px' }}>
+                                <h1 style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-1px' }}>
                                     Live Conversational <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Assessment</span>
                                 </h1>
                                 
@@ -950,7 +948,7 @@ const AIInterview: React.FC = () => {
                         <Mic size={28} />
                     </div>
                     <div>
-                        <h2 className="service-title" style={{ margin: 0, fontSize: '32px' }}>AI Interview Engine</h2>
+                        <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>AI Interview Engine</h2>
                         <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Configure your session details for a tailored experience.</p>
                     </div>
                 </div>

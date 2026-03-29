@@ -125,7 +125,7 @@ export default function ResumeAnalyser() {
                                     <Sparkles size={14} /> AI-POWERED ANALYSIS
                                 </div>
                                 
-                                <h1 style={{ fontSize: 36, lineHeight: 1.2, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-0.5px' }}>
+                                <h1 style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-1px' }}>
                                     Intelligent Resume <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Profiling Scanner</span>
                                 </h1>
                                 

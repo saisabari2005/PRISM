@@ -487,7 +487,7 @@ export default function StudentDashboard() {
                                     <div className="qa-card qa-card-purple" onClick={() => setTab('aptitude')}>
                                         <div className="qa-content">
                                             <h3 className="qa-title"><Brain size={18} color="#8B5CF6" /> Aptitude Mastery</h3>
-                                            <p className="qa-subtitle">AI-powered MCQ practice</p>
+                                            <p className="qa-subtitle">AI-driven cognitive benchmarking & assessment</p>
                                         </div>
                                         <div className="qa-icon-wrapper">
                                             <ArrowRight size={18} className="qa-arrow" />

@@ -1,15 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
-import { 
-    Divide, 
-    Brain, 
-    FileText, 
-    Timer, 
-    Check, 
-    ArrowRight, 
-    ArrowLeft, 
-    Trophy, 
-    Target, 
-    RotateCcw 
+import { useState, useEffect, useRef } from 'react'; // Refreshed: 2026-03-29T18:09:47
+import {
+    Divide,
+    Brain,
+    FileText,
+    Timer,
+    Check,
+    ArrowRight,
+    ArrowLeft,
+    Trophy,
+    Target,
+    RotateCcw,
+    Sparkles
 } from 'lucide-react';
 import IconMorphLoader from './IconMorphLoader';
 import '../aptitude.css';
@@ -51,6 +52,7 @@ interface Question {
 }
 
 export default function AptitudePractice() {
+    const [hasStarted, setHasStarted] = useState(false);
     const [view, setView] = useState<'setup' | 'topics' | 'loading' | 'test' | 'results'>('setup');
     const [category, setCategory] = useState<string | null>(null);
     const [topic, setTopic] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export default function AptitudePractice() {
     const testStartTimeRef = useRef<number>(0);
 
     // History from local storage
-    const [history, setHistory] = useState<any[]>(() => 
+    const [history, setHistory] = useState<any[]>(() =>
         JSON.parse(localStorage.getItem('prism_history') || '[]')
     );
 
@@ -84,7 +86,7 @@ export default function AptitudePractice() {
     const startTest = async (selectedTopic: string) => {
         setTopic(selectedTopic);
         setView('loading');
-        
+
         try {
             const formatted = await generateAptitudeQuestions(category!, selectedTopic, level);
 
@@ -128,7 +130,7 @@ export default function AptitudePractice() {
 
     const submitTest = () => {
         if (timerRef.current) clearInterval(timerRef.current);
-        
+
         const elapsedSec = Math.round((Date.now() - testStartTimeRef.current) / 1000);
         const timeTaken = `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s`;
 
@@ -152,7 +154,7 @@ export default function AptitudePractice() {
         const updatedHistory = [...history, newEntry].slice(-50);
         setHistory(updatedHistory);
         localStorage.setItem('prism_history', JSON.stringify(updatedHistory));
-        
+
         setView('results');
     };
 
@@ -163,50 +165,174 @@ export default function AptitudePractice() {
     };
 
     if (view === 'setup') {
+        if (!hasStarted) {
+            return (
+                <div className="service-container">
+                    <div className="service-card-static">
+                        {/* --- INSTITUTIONAL BRANDING HEADER (MATCHING INTELLIGENCE MAPPING) --- */}
+                        <div className="service-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '24px', marginBottom: '32px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                                <div className="icon-box-primary premium-icon-box" style={{ width: 60, height: 60, borderRadius: '18px' }}>
+                                    <Brain size={28} />
+                                </div>
+                                <div>
+                                    <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Aptitude Mastery Evaluation</h2>
+                                    <p className="service-subtitle" style={{ margin: '4px 0 0' }}>
+                                        AI-powered cognitive benchmarking & analytical assessment
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* --- HERO SECTION (AESTHETIC INTRO) --- */}
+                        <div className="intro-container" style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'minmax(400px, 1.2fr) 0.8fr',
+                            gap: '60px',
+                            padding: '20px 0',
+                            animation: 'fadeIn 0.8s ease-out'
+                        }}>
+                            <div className="intro-content">
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24, textTransform: 'uppercase' }}>
+                                    <Sparkles size={14} /> AI-DRIVEN COGNITIVE ENGINE
+                                </div>
+
+                                <h1 style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 800, color: 'inherit', margin: '0 0 24px', letterSpacing: '-1px' }}>
+                                    Master <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Structural Logic</span> <br /> of Data & Reason
+                                </h1>
+
+                                <p style={{ fontSize: 16, color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: 40, maxWidth: 520 }}>
+                                    Step into PRISM's advanced cognitive forge. Benchmarking your logic velocity and precision patterns through adaptive neural assessment cycles.
+                                </p>
+
+                                <div className="intro-feature-list" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px', marginBottom: '40px' }}>
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--color-primary)', padding: 12, borderRadius: 14 }}>
+                                            <Divide size={22} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Quantitative Proficiency</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Master the art of numerical logic and complex data interpretation with precise accuracy.</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(239, 68, 68, 0.1)', color: 'var(--color-coral)', padding: 12, borderRadius: 14 }}>
+                                            <Brain size={22} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Logical Reasoning Edge</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Sharpen your analytical thinking through intricate pattern recognition and deductive reasoning.</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: 12, borderRadius: 14 }}>
+                                            <FileText size={22} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Verbal Skill Mastery</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Enhance your linguistic precision and reading comprehension for high-stakes corporate communication.</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button
+                                    className="btn-primary-premium"
+                                    onClick={() => setHasStarted(true)}
+                                    style={{
+                                        padding: '16px 40px',
+                                        fontSize: '13px',
+                                        fontWeight: 800,
+                                        borderRadius: '16px',
+                                        background: 'var(--color-primary)',
+                                        color: 'white',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '12px',
+                                        boxShadow: '0 10px 30px rgba(124, 58, 237, 0.2)',
+                                        transition: 'all 0.3s ease'
+                                    }}
+                                >
+                                    INITIATE MASTERY SESSION <ArrowRight size={18} />
+                                </button>
+                            </div>
+
+                            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <div className="glow-orb" style={{ position: 'absolute', width: 350, height: 350, background: 'var(--color-primary)', filter: 'blur(100px)', opacity: 0.1, borderRadius: '50%', zIndex: 0 }} />
+                                <img
+                                    src={new URL('../assets/illustration-aptitude-highkey.png', import.meta.url).href}
+                                    alt="Aptitude Mastery"
+                                    style={{
+                                        width: '120%',
+                                        maxWidth: '520px',
+                                        height: 'auto',
+                                        zIndex: 1,
+                                        filter: 'drop-shadow(0 20px 50px rgba(0,0,0,0.1))',
+                                        animation: 'float 6s ease-in-out infinite'
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
         return (
-            <div className="apt-container">
-                <div className="service-header" style={{ marginBottom: '40px' }}>
+            <div className="apt-container" style={{ animation: 'slideUp 0.5s ease-out' }}>
+                <div className="service-header" style={{ marginBottom: '40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                        <div className="icon-box-primary premium-icon-box" style={{ width: '60px', height: '60px', borderRadius: '18px' }}>
-                            <Brain size={28} />
+                        <div className="icon-box-primary premium-icon-box" style={{ width: '56px', height: '56px', borderRadius: '16px' }}>
+                            <Brain size={24} />
                         </div>
                         <div>
-                            <h2 className="service-title" style={{ margin: 0 }}>Aptitude Mastery</h2>
-                            <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Adaptive placement preparation & skill refinement</p>
+                            <h2 className="service-title" style={{ margin: 0, fontSize: '24px' }}>Configure Parameters</h2>
+                            <p className="service-subtitle" style={{ margin: '2px 0 0', fontSize: '14px' }}>Target specific cognitive domains and complexity</p>
                         </div>
                     </div>
                 </div>
 
                 <div className="apt-setup-card">
-                    <p className="apt-subtitle" style={{ marginTop: 0 }}>Choose your challenge level and category to begin.</p>
-                    
-                    <div className="apt-diff-bar">
-                        {['Easy', 'Intermediate', 'Advanced'].map(l => (
-                            <div 
-                                key={l}
-                                className={`apt-diff-pill ${level === l ? 'active' : ''}`}
-                                onClick={() => setLevel(l as any)}
-                            >
-                                {l}
-                            </div>
-                        ))}
+                    <div style={{ marginBottom: '32px' }}>
+                        <label className="adm-label" style={{ display: 'block', marginBottom: '16px', fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-primary)', letterSpacing: '1px' }}>
+                            Complexity Threshold
+                        </label>
+                        <div className="apt-diff-bar">
+                            {['Easy', 'Intermediate', 'Advanced'].map(l => (
+                                <div
+                                    key={l}
+                                    className={`apt-diff-pill ${level === l ? 'active' : ''}`}
+                                    onClick={() => setLevel(l as any)}
+                                >
+                                    {l}
+                                </div>
+                            ))}
+                        </div>
                     </div>
 
-                    <div className="apt-categories-grid">
-                        {[
-                            { name: 'Quantitative Aptitude', icon: <Divide size={24} />, count: 19 },
-                            { name: 'Logical Reasoning', icon: <Brain size={24} />, count: 18 },
-                            { name: 'Verbal Ability', icon: <FileText size={24} />, count: 17 }
-                        ].map(cat => (
-                            <div key={cat.name} className="apt-category-card" onClick={() => {
-                                setCategory(cat.name);
-                                setView('topics');
-                            }}>
-                                <span className="apt-cat-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{cat.icon}</span>
-                                <span className="apt-cat-name">{cat.name}</span>
-                                <span className="apt-cat-meta">{cat.count} Topics available</span>
-                            </div>
-                        ))}
+                    <div>
+                        <label className="adm-label" style={{ display: 'block', marginBottom: '16px', fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-primary)', letterSpacing: '1px' }}>
+                            Target Domain Selection
+                        </label>
+                        <div className="apt-categories-grid">
+                            {[
+                                { name: 'Quantitative Aptitude', icon: <Divide size={24} />, count: 19 },
+                                { name: 'Logical Reasoning', icon: <Brain size={24} />, count: 18 },
+                                { name: 'Verbal Ability', icon: <FileText size={24} />, count: 17 }
+                            ].map(cat => (
+                                <div key={cat.name} className="apt-category-card" onClick={() => {
+                                    setCategory(cat.name);
+                                    setView('topics');
+                                }}>
+                                    <span className="apt-cat-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{cat.icon}</span>
+                                    <span className="apt-cat-name" style={{ fontSize: '18px' }}>{cat.name}</span>
+                                    <span className="apt-cat-meta">{cat.count} Specialized Topics</span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -271,7 +397,7 @@ export default function AptitudePractice() {
 
                     <div className="apt-options-grid">
                         {Object.entries(q.options).map(([key, val]) => (
-                            <div 
+                            <div
                                 key={key}
                                 className={`apt-option ${answers[q.id] === key ? 'selected' : ''}`}
                                 onClick={() => setAnswers({ ...answers, [q.id]: key })}
@@ -286,9 +412,9 @@ export default function AptitudePractice() {
                         <button className="apt-back-btn" onClick={() => {
                             if (confirm('Are you sure you want to exit? Your progress will be lost.')) setView('setup');
                         }}>Exit Session</button>
-                        
-                        <button 
-                            className="btn-primary" 
+
+                        <button
+                            className="btn-primary"
                             disabled={!answers[q.id]}
                             onClick={() => {
                                 if (currentIndex === questions.length - 1) {
@@ -347,7 +473,7 @@ export default function AptitudePractice() {
                         <h3 style={{ margin: '0 0 24px 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <Brain size={20} color="var(--color-primary)" /> Performance Analysis
                         </h3>
-                        
+
                         {/* Session Score Bar */}
                         <div className="apt-analysis-row">
                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '14px', fontWeight: 600 }}>
@@ -355,19 +481,19 @@ export default function AptitudePractice() {
                                 <span>{results.percent}%</span>
                             </div>
                             <div className="apt-bar-track">
-                                <div className="apt-bar-fill" style={{ 
-                                    width: `${results.percent}%`, 
-                                    background: results.percent < 40 ? '#ef4444' : (results.percent < 70 ? '#f59e0b' : '#10b981') 
+                                <div className="apt-bar-fill" style={{
+                                    width: `${results.percent}%`,
+                                    background: results.percent < 40 ? '#ef4444' : (results.percent < 70 ? '#f59e0b' : '#10b981')
                                 }}></div>
                             </div>
                         </div>
 
                         <div style={{ marginTop: '24px', padding: '16px', borderRadius: '12px', background: 'var(--color-bg)', fontSize: '14px' }}>
-                            <strong>Analysis:</strong> {results.percent < 40 ? 
-                                `You struggled with ${topic}. We recommend revisiting the basics and trying more "Easy" level questions before advancing.` : 
-                                results.percent < 70 ? 
-                                `Good grasp of ${topic}, but there's room for improvement. Try focusing on the specific patterns you missed in the answer review.` : 
-                                `Excellent mastery! You're ready for more advanced challenges in this category.`}
+                            <strong>Analysis:</strong> {results.percent < 40 ?
+                                `You struggled with ${topic}. We recommend revisiting the basics and trying more "Easy" level questions before advancing.` :
+                                results.percent < 70 ?
+                                    `Good grasp of ${topic}, but there's room for improvement. Try focusing on the specific patterns you missed in the answer review.` :
+                                    `Excellent mastery! You're ready for more advanced challenges in this category.`}
                         </div>
                     </div>
 
