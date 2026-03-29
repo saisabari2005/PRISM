@@ -1,0 +1,39 @@
+{
+  "name": "livekit-voice-agent",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saisabari2005/PRISM.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/saisabari2005/PRISM/issues"
+  },
+  "homepage": "https://github.com/saisabari2005/PRISM#readme",
+  "description": "",
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.35.2",
+    "livekit-client": "^2.17.2",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "tailwind-merge": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.4",
+    "axios": "^1.13.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1"
+  }
+}
