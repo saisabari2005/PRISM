@@ -521,15 +521,13 @@ def lambda_handler(event, context):
                 return resp(403, {"message": "Forbidden: ADMIN role required"})
 
             result = USERS_TABLE.scan(
-                FilterExpression=Attr("role").eq("STUDENT"),
-                ProjectionExpression="user_id, email, full_name, reg_no, department_id, created_at, profile_completed, profile_completion_percentage, streak_count, show_game_badge, avatar_url",
+                FilterExpression=Attr("role").eq("STUDENT")
             )
             students = result.get("Items", [])
             # Handle pagination for large tables
             while result.get("LastEvaluatedKey"):
                 result = USERS_TABLE.scan(
                     FilterExpression=Attr("role").eq("STUDENT"),
-                    ProjectionExpression="user_id, email, full_name, reg_no, department_id, created_at, profile_completed, streak_count, show_game_badge, avatar_url",
                     ExclusiveStartKey=result["LastEvaluatedKey"],
                 )
                 students.extend(result.get("Items", []))
@@ -552,15 +550,13 @@ def lambda_handler(event, context):
             hod_dept = hod_record["Item"]["department_id"]
 
             result = USERS_TABLE.scan(
-                FilterExpression=Attr("role").eq("STUDENT") & Attr("department_id").eq(hod_dept),
-                ProjectionExpression="user_id, email, full_name, reg_no, department_id, created_at, profile_completed, profile_completion_percentage, streak_count, show_game_badge, avatar_url",
+                FilterExpression=Attr("role").eq("STUDENT") & Attr("department_id").eq(hod_dept)
             )
             students = result.get("Items", [])
             
             while result.get("LastEvaluatedKey"):
                 result = USERS_TABLE.scan(
                     FilterExpression=Attr("role").eq("STUDENT") & Attr("department_id").eq(hod_dept),
-                    ProjectionExpression="user_id, email, full_name, reg_no, department_id, created_at, profile_completed, profile_completion_percentage, streak_count, show_game_badge, avatar_url",
                     ExclusiveStartKey=result["LastEvaluatedKey"],
                 )
                 students.extend(result.get("Items", []))

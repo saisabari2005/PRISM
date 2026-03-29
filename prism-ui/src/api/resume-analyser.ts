@@ -3,7 +3,7 @@
  * Calls the teammate's resume-analyzer backend at localhost:8000
  */
 
-const ANALYSER_BASE = 'http://localhost:8000';
+const ANALYSER_BASE = import.meta.env.VITE_RESUME_ANALYSER_API_URL || 'http://localhost:8000';
 
 // ── Request types ──────────────────────────────────────────
 export interface AnalyzeRequest {

@@ -38,11 +38,16 @@ import {
     Info,
     Upload,
     FileText,
-    Loader2
+    Loader2,
+    Sparkles,
+    FileSearch,
+    Target,
+    TrendingUp,
+    ArrowRight
 } from 'lucide-react';
 
 // --- Types ---
-type InterviewState = 'setup' | 'connecting' | 'countdown' | 'live' | 'completed' | 'error' | 'pending-eval';
+type InterviewState = 'intro' | 'setup' | 'connecting' | 'countdown' | 'live' | 'completed' | 'error' | 'pending-eval';
 
 interface InterviewFormData {
     name: string;
@@ -130,7 +135,7 @@ const LOADING_STEPS = [
 
 const AIInterview: React.FC = () => {
     // --- UI State ---
-    const [state, setState] = useState<InterviewState>('setup');
+    const [state, setState] = useState<InterviewState>('intro');
     const [formData, setFormData] = useState<InterviewFormData>({
         name: '',
         jobTitle: '',
@@ -184,7 +189,7 @@ const AIInterview: React.FC = () => {
     const animationFrameRef = useRef<number | null>(null);
     const lastTranscriptCount = useRef(0);
     // Keep a ref to state so event handlers always see the latest value
-    const stateRef = useRef<InterviewState>('setup');
+    const stateRef = useRef<InterviewState>('intro');
 
     // --- Effects ---
     // Keep stateRef in sync with state so event-handler closures always read the latest
@@ -840,6 +845,103 @@ const AIInterview: React.FC = () => {
     };
 
     // --- Render Helpers ---
+
+    const renderIntro = () => {
+        return (
+            <div className="service-container">
+                <div className="service-card-static" style={{ marginBottom: '24px' }}>
+                    <div className="service-header" style={{ marginBottom: '32px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                            <div className="icon-box-primary premium-icon-box" style={{ width: '60px', height: '60px', borderRadius: '18px' }}>
+                                <Mic size={28} />
+                            </div>
+                            <div>
+                                <h2 className="service-title" style={{ margin: 0, fontSize: '32px' }}>AI Interview Engine</h2>
+                                <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Real-time conversational assessment</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="resume-intro-container" style={{ animation: 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)', padding: '20px 0', color: 'inherit' }}>
+                        <div className="resume-intro-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1.2fr) minmax(280px, 1fr)', gap: '40px', alignItems: 'center' }}>
+                            {/* Left Column - Content */}
+                            <div className="resume-intro-content">
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24 }}>
+                                    <Sparkles size={14} /> BIOMETRIC AUDIO ENGINE
+                                </div>
+                                
+                                <h1 style={{ fontSize: 36, lineHeight: 1.2, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-0.5px' }}>
+                                    Live Conversational <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Assessment</span>
+                                </h1>
+                                
+                                <p style={{ fontSize: 15, color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: 32, maxWidth: 480 }}>
+                                    Mock interviews powered by an ultra-low latency conversational AI agent. Engage in dynamic, real-time verbal technical assessments mapped identically to enterprise hiring standards.
+                                </p>
+
+                                <div className="intro-feature-list" style={{ display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 40 }}>
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38BDF8', padding: 12, borderRadius: 14 }}>
+                                            <Mic size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Real-Time Inference</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Our agent processes audio with ultra-low latency, interpreting nuances, pauses, and technical depth actively.</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--color-primary)', padding: 12, borderRadius: 14 }}>
+                                            <FileText size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Dynamic Context Targeting</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Questions are generated on-the-fly directly reacting to your provided resume parameters and job title specs.</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: 12, borderRadius: 14 }}>
+                                            <Target size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Post-Session Analytics</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Receive a massive 360° PDF performance report evaluating confidence loops, vocal tonality, and technical precision.</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    className="btn-primary-premium"
+                                    onClick={() => setState('setup')}
+                                    style={{ padding: '0 32px', height: 50, fontSize: 14, fontWeight: 800, borderRadius: 14, display: 'inline-flex', alignItems: 'center', gap: 12, boxShadow: '0 10px 30px -10px var(--color-primary)', border: 'none', cursor: 'pointer', color: 'white', background: 'var(--color-primary)' }}
+                                >
+                                    CONFIGURE SESSION <ArrowRight size={18} />
+                                </button>
+                            </div>
+
+                            {/* Right Column - Image */}
+                            <div className="resume-intro-visual" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: 'auto' }}>
+                                <div className="glow-orb" style={{ position: 'absolute', width: 300, height: 300, background: 'var(--color-primary)', filter: 'blur(80px)', opacity: 0.15, borderRadius: '50%', zIndex: 0 }} />
+                                <img 
+                                    src="/interview-hero.png" 
+                                    alt="Virtual Interview SaaS Graphic" 
+                                    style={{ 
+                                        width: '100%', 
+                                        maxWidth: 400, 
+                                        height: 'auto', 
+                                        zIndex: 1, 
+                                        position: 'relative', 
+                                        animation: 'float 6s ease-in-out infinite' 
+                                    }} 
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
     const renderSetup = () => (
         <div className="service-container">
             <div className="service-header" style={{ marginBottom: '40px' }}>
@@ -848,7 +950,7 @@ const AIInterview: React.FC = () => {
                         <Mic size={28} />
                     </div>
                     <div>
-                        <h2 className="service-title" style={{ margin: 0 }}>AI Interview Engine</h2>
+                        <h2 className="service-title" style={{ margin: 0, fontSize: '32px' }}>AI Interview Engine</h2>
                         <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Configure your session details for a tailored experience.</p>
                     </div>
                 </div>
@@ -1453,6 +1555,18 @@ const AIInterview: React.FC = () => {
 
             <div className="dashboard-content-wrapper">
                 <AnimatePresence mode="wait">
+                        {state === 'intro' && (
+                            <motion.div
+                                key="intro"
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -20 }}
+                                transition={{ duration: 0.4 }}
+                            >
+                                {renderIntro()}
+                            </motion.div>
+                        )}
+
                         {state === 'setup' && (
                             <motion.div
                                 key="setup"

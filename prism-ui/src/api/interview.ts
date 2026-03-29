@@ -1,9 +1,9 @@
 /**
  * Interview Service API client
- * Calls the token server at localhost:7880
+ * Calls the AWS Lambda Token Server (prism-interview-token)
  */
 
-export const INTERVIEW_BASE = 'http://localhost:7880';
+export const INTERVIEW_BASE = 'https://zoitk3usewy5dxxp7pmwsw3uwe0psigj.lambda-url.ap-south-1.on.aws';
 
 export interface InterviewTokenResponse {
     token: string;

@@ -211,3 +211,25 @@ export async function getAvatarUploadUrl(): Promise<{ upload_url: string; object
     const { data } = await api.post<{ upload_url: string; object_key: string; expires_in: number }>('/student/avatar/upload-url');
     return data;
 }
+
+export interface AptitudeQuestion {
+    id: number;
+    text: string;
+    options: { [key: string]: string };
+    answer: string;
+    explanations: { [key: string]: string };
+}
+
+export async function generateAptitudeQuestions(category: string, topic: string, level: string): Promise<AptitudeQuestion[]> {
+    try {
+        const { data } = await api.post<AptitudeQuestion[]>('/student/aptitude/generate', {
+            category,
+            topic,
+            level
+        });
+        return data;
+    } catch (e: any) {
+        console.error("Aptitude Backend Error Details:", e.response?.data || e.message);
+        throw e;
+    }
+}

@@ -1,9 +1,9 @@
 import json
-import boto3
+import boto3  # type: ignore
 import uuid
 import os
 from datetime import datetime
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Key  # type: ignore
 
 # Initialize AWS clients
 dynamodb = boto3.resource('dynamodb')
@@ -50,20 +50,33 @@ def lambda_handler(event, context):
         if route.endswith('/'): route = route[:-1]
 
         # Route requests
-        if http_method == 'GET' and (route.endswith('/feed') or route == 'feed'):
-            return get_all_posts(event)
-            
-        elif http_method == 'POST' and (route.endswith('/feed') or route == 'feed'):
-            return create_post(event)
-            
-        elif http_method == 'DELETE' and '/feed/' in route:
-            return delete_post(event)
-            
-        elif http_method == 'GET' and route.endswith('/feed/upload'):
+        if http_method == 'OPTIONS':
+            return build_response(200, {'message': 'CORS Preflight OK'})
+
+        # Standardize for matching: remove leading/trailing slashes
+        clean_route = route.strip('/')
+        
+        # 1. Upload URL (Highest priority)
+        if http_method == 'GET' and clean_route.endswith('upload'):
             return get_presigned_url(event)
             
-        else:
-            return build_response(404, {'error': f'Route {http_method} {path} not found'})
+        # 2. Get All / Create (Base routes)
+        if clean_route == 'feed' or clean_route == '':
+            if http_method == 'GET':
+                return get_all_posts(event)
+            elif http_method == 'POST':
+                return create_post(event)
+        
+        # 3. Item specific routes (ID in path)
+        # If it's PUT or DELETE and we have a path (either 'feed/ID' or just 'ID')
+        if clean_route:
+            if http_method == 'PUT':
+                return update_post(event)
+            elif http_method == 'DELETE':
+                return delete_post(event)
+
+        # Fallback
+        return build_response(404, {'error': f'Route {http_method} {path} not found', 'route_debug': clean_route})
 
     except Exception as e:
         print(f"Error processing request: {str(e)}")
@@ -178,6 +191,62 @@ def delete_post(event):
         return build_response(500, {'error': 'Failed to delete post', 'details': str(e)})
 
 
+def update_post(event):
+    """Admin/HOD: Update an existing announcement post"""
+    try:
+        # Extract post_id from path
+        path_params = event.get('pathParameters') or {}
+        post_id = path_params.get('post_id')
+        
+        if not post_id:
+            # Fallback for different API Gateway integrations
+            path = event.get('path', '')
+            if '/feed/' in path:
+                post_id = path.split('/')[-1]
+        
+        if not post_id:
+            return build_response(400, {'error': 'Missing post_id in path'})
+
+        body = json.loads(event.get('body', '{}'))
+        
+        # Check if post exists
+        res = table.get_item(Key={'post_id': post_id})
+        existing_post = res.get('Item')
+        if not existing_post:
+            return build_response(404, {'error': 'Post not found'})
+
+        # Prepare update expression
+        # We always set is_edited to true
+        update_parts = ["#is_edited = :edited"]
+        expr_values = {":edited": True}
+        expr_names = {"#is_edited": "is_edited"}
+        
+        # Map of body fields to DynamoDB attributes
+        fields = ['title', 'content', 'type', 'target_dept', 'action_link', 'media_url']
+        for f in fields:
+            if f in body and body[f] is not None:
+                # Use ExpressionAttributeNames (#f) to handle reserved keywords like 'type'
+                attr_name = f"#{f}"
+                expr_names[attr_name] = f
+                update_parts.append(f"{attr_name} = :{f}")
+                expr_values[f":{f}"] = body[f]
+
+        update_expr = "SET " + ", ".join(update_parts)
+
+        table.update_item(
+            Key={'post_id': post_id},
+            UpdateExpression=update_expr,
+            ExpressionAttributeValues=expr_values,
+            ExpressionAttributeNames=expr_names
+        )
+        
+        return build_response(200, {'message': 'Post updated successfully'})
+        
+    except Exception as e:
+        print(f"Error updating post: {str(e)}")
+        return build_response(500, {'error': 'Failed to update post', 'details': str(e)})
+
+
 def get_presigned_url(event):
     """Admin only: Generate a temporary secure URL to upload a file directly to S3"""
     try:
@@ -189,7 +258,7 @@ def get_presigned_url(event):
             return build_response(400, {'error': 'Missing file_name or content_type parameter in query string'})
 
         # Clean file name and generate unique key
-        safe_name = file_name.replace(' ', '_')
+        safe_name = str(file_name).replace(' ', '_')
         unique_key = f"{uuid.uuid4()}-{safe_name}"
 
         # Generate presigned URL allowing PUT request

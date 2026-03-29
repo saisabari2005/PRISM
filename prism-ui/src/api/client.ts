@@ -48,6 +48,7 @@ export interface Post {
     target_dept: string;
     action_link?: string;
     media_url?: string;
+    is_edited?: boolean;
 }
 
 export async function getPosts(dept: string = 'ALL'): Promise<Post[]> {

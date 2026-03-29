@@ -114,7 +114,9 @@ def lambda_handler(event, context):
 
         min_score = float(min_score_str) if min_score_str else None
         if not is_global_ranking_route:
-            result_limit = int(limit_str) if limit_str else 200  # default max 200
+            # Default to 5000 for admins to show all users, 200 for others
+            default_limit = 5000 if is_admin else 200
+            result_limit = int(limit_str) if limit_str else default_limit
 
         # ── Get all known domains ────────────────────────────────────────
         try:

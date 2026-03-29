@@ -16,10 +16,12 @@ import {
     GraduationCap, 
     Clock, 
     ArrowUpRight,
-    Cpu
+    Cpu,
+    Download
 } from 'lucide-react';
 import IconMorphLoader from './IconMorphLoader';
-import { analyzeResume, uploadResume, optimizeResume, type AnalysisResult } from '../api/resume-analyser';
+import ScoreCard from './ScoreCard';
+import { analyzeResume, uploadResume, type AnalysisResult } from '../api/resume-analyser';
 
 export default function ResumeAnalyser() {
     // --- State ---
@@ -30,8 +32,7 @@ export default function ResumeAnalyser() {
     const [analysing, setAnalysing] = useState(false);
     const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
     const [analysisErr, setAnalysisErr] = useState('');
-    const [optimizing, setOptimizing] = useState(false);
-    const [optimizedText, setOptimizedText] = useState('');
+    const [hasStarted, setHasStarted] = useState(false);
     const resumeFileRef = useRef<HTMLInputElement>(null);
 
     // --- Effects ---
@@ -78,33 +79,6 @@ export default function ResumeAnalyser() {
         setResumeFile(null);
         setResumeText('');
         setAnalysisErr('');
-        setJobDesc('');
-        setOptimizedText('');
-    };
-
-    const handleOptimize = async () => {
-        if (!jobDesc.trim()) {
-            setAnalysisErr("Job description required for neural optimization.");
-            return;
-        }
-        setOptimizing(true);
-        try {
-            const res = await optimizeResume(resumeText, jobDesc);
-            setOptimizedText(res.optimized_text);
-        } catch (e: any) {
-            setAnalysisErr(e.message || "Optimization failed.");
-        } finally {
-            setOptimizing(false);
-        }
-    };
-
-    // --- Helper for Score Colors ---
-    const getScoreStyle = (val: number, max: number) => {
-        const ratio = val / max;
-        if (ratio >= 0.75) return { color: 'var(--color-mint, #6EE7B7)', bg: 'linear-gradient(135deg, #34D399, #059669)' };
-        if (ratio >= 0.5) return { color: 'var(--color-primary, #8B5CF6)', bg: 'linear-gradient(135deg, #8B5CF6, #6D28D9)' };
-        if (ratio >= 0.35) return { color: 'var(--color-peach, #FBBF24)', bg: 'linear-gradient(135deg, #FBBF24, #D97706)' };
-        return { color: 'var(--color-coral, #FB7185)', bg: 'linear-gradient(135deg, #F87171, #DC2626)' };
     };
 
     return (
@@ -123,13 +97,102 @@ export default function ResumeAnalyser() {
                         </div>
                     </div>
                     {analysisResult && (
-                        <button className="btn-game-drop" onClick={reset}>
-                            <ArrowRight size={14} style={{ transform: 'rotate(180deg)' }} /> NEW SCAN
-                        </button>
+                        <div style={{ display: 'flex', gap: 12 }}>
+                            <button
+                                className="btn-primary-premium"
+                                style={{ height: 36, fontSize: 11, paddingInline: 16, borderRadius: 10, gap: 8 }}
+                                onClick={() => window.print()}
+                            >
+                                <Download size={14} /> DOWNLOAD REPORT
+                            </button>
+                            <button
+                                className="btn-primary-premium"
+                                style={{ height: 36, fontSize: 11, paddingInline: 16, borderRadius: 10, gap: 8 }}
+                                onClick={reset}
+                            >
+                                <ArrowRight size={14} style={{ transform: 'rotate(180deg)' }} /> NEW SCAN
+                            </button>
+                        </div>
                     )}
                 </div>
 
-                {!analysisResult ? (
+                {!hasStarted ? (
+                    <div className="resume-intro-container" style={{ animation: 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)' }}>
+                        <div className="resume-intro-grid">
+                            {/* Left Column - Content */}
+                            <div className="resume-intro-content">
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24 }}>
+                                    <Sparkles size={14} /> AI-POWERED ANALYSIS
+                                </div>
+                                
+                                <h1 style={{ fontSize: 36, lineHeight: 1.2, fontWeight: 800, color: 'inherit', margin: '0 0 20px', letterSpacing: '-0.5px' }}>
+                                    Intelligent Resume <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Profiling Scanner</span>
+                                </h1>
+                                
+                                <p style={{ fontSize: 15, color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: 32, maxWidth: 480 }}>
+                                    Elevate your career trajectory. Our proprietary semantic engine scans your professional profile against target enterprise roles, identifying critical skill gaps and guaranteeing ATS compliance before you apply.
+                                </p>
+
+                                <div className="intro-feature-list" style={{ display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 40 }}>
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: 12, borderRadius: 14 }}>
+                                            <FileSearch size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>ATS Robustness Edge</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Evaluate layout compatibility and keyword density to ensure frictionless passage through modern enterprise applicant trackers.</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--color-primary)', padding: 12, borderRadius: 14 }}>
+                                            <Target size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Semantic Skill Mapping</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Score your documented capabilities against target job descriptions to mathematically calculate your exact semantic fit.</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                        <div className="feature-icon" style={{ background: 'rgba(239, 68, 68, 0.1)', color: 'var(--color-coral)', padding: 12, borderRadius: 14 }}>
+                                            <TrendingUp size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Actionable Upskilling Pathways</h4>
+                                            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Generate dynamic learning roadmaps targeting specific weaknesses, converting rejection vectors into your strongest assets.</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    className="btn-primary-premium"
+                                    onClick={() => setHasStarted(true)}
+                                    style={{ padding: '0 32px', height: 50, fontSize: 14, fontWeight: 800, borderRadius: 14, display: 'inline-flex', alignItems: 'center', gap: 12, boxShadow: '0 10px 30px -10px var(--color-primary)', border: 'none', cursor: 'pointer', color: 'white', background: 'var(--color-primary)' }}
+                                >
+                                    INITIATE PROFILE SETUP <ArrowRight size={18} />
+                                </button>
+                            </div>
+
+                            {/* Right Column - Image */}
+                            <div className="resume-intro-visual" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: 'auto' }}>
+                                <div className="glow-orb" style={{ position: 'absolute', width: 300, height: 300, background: 'var(--color-primary)', filter: 'blur(80px)', opacity: 0.15, borderRadius: '50%', zIndex: 0 }} />
+                                <img 
+                                    src="/resume-hero.png" 
+                                    alt="AI Resume Scanning Isometric Art" 
+                                    style={{ 
+                                        width: '100%', 
+                                        maxWidth: 400, 
+                                        height: 'auto', 
+                                        zIndex: 1, 
+                                        position: 'relative', 
+                                        animation: 'float 6s ease-in-out infinite' 
+                                    }} 
+                                />
+                            </div>
+                        </div>
+                    </div>
+                ) : !analysisResult ? (
                     <div className="input-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 32 }}>
                         {/* Drag & Drop Zone */}
                         <div className="service-card">
@@ -243,20 +306,8 @@ export default function ResumeAnalyser() {
                         <div className="results-hero-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 1.5fr 1.5fr', gap: 20, marginBottom: 24 }}>
                             {/* Main Score - Circular Focus */}
                             <div className="glass-card hero-score-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                                <div className="score-ring-placeholder" style={{ 
-                                    width: 100, 
-                                    height: 100, 
-                                    borderRadius: '50%', 
-                                    border: '6px solid rgba(255,255,255,0.05)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    position: 'relative'
-                                }}>
-                                    <div style={{ position: 'absolute', inset: -6, borderRadius: '50%', border: '6px solid var(--color-primary)', borderTopColor: 'transparent', transform: `rotate(${(analysisResult!.scores.overall_score / 1000) * 360}deg)`, opacity: 0.8 }} />
-                                    <span style={{ fontSize: 28, fontWeight: 900, color: getScoreStyle(analysisResult!.scores.overall_score, 1000).color }}>
-                                        {analysisResult!.scores.overall_score}
-                                    </span>
+                                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }}>
+                                    <ScoreCard score={analysisResult!.scores.overall_score} size="lg" label="" />
                                 </div>
                                 <h4 style={{ margin: '12px 0 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.6 }}>IQ SCORE</h4>
                                 <div style={{ fontSize: 10, fontWeight: 800, padding: '2px 10px', borderRadius: 20, background: 'rgba(255,255,255,0.05)', color: 'var(--color-primary)' }}>
@@ -290,23 +341,7 @@ export default function ResumeAnalyser() {
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                                     <span style={{ fontSize: 22, fontWeight: 800 }}>{analysisResult.scores.ats_score}/100</span>
-                                    {jobDesc ? (
-                                        <button 
-                                            className="btn-primary-premium" 
-                                            style={{ height: 28, fontSize: 10, paddingInline: 12, borderRadius: 8, gap: 6 }}
-                                            onClick={handleOptimize}
-                                            disabled={optimizing}
-                                        >
-                                            {optimizing ? (
-                                                <div style={{ transform: 'scale(0.8)' }}>
-                                                    <IconMorphLoader size="sm" inline />
-                                                </div>
-                                            ) : <Cpu size={12} />} 
-                                            OPTIMIZE
-                                        </button>
-                                    ) : (
-                                        <span style={{ fontSize: 11, opacity: 0.5 }}>Pass Prob.</span>
-                                    )}
+                                    <span style={{ fontSize: 11, opacity: 0.5 }}>Robustness Score</span>
                                 </div>
                             </div>
                         </div>
@@ -546,43 +581,25 @@ export default function ResumeAnalyser() {
                 )}
             </div>
 
-            {/* Optimization Results Modal */}
-            {optimizedText && (
-                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.95)', backdropFilter: 'blur(10px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-                    <div className="glass-card" style={{ width: '100%', maxWidth: 800, maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ padding: 24, borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                <Cpu size={24} className="text-primary" />
-                                <h3 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Neural Optimized Blueprint</h3>
-                            </div>
-                            <button className="btn-game-drop" onClick={() => setOptimizedText('')}>CLOSE</button>
-                        </div>
-                        <div style={{ padding: 24, flex: 1, overflowY: 'auto' }}>
-                            <p style={{ fontSize: 13, color: 'var(--color-primary)', fontWeight: 700, marginBottom: 16, textTransform: 'uppercase', letterSpacing: 1 }}>ATS-RECONFIGURED CONTENT:</p>
-                            <pre style={{ 
-                                background: 'rgba(0,0,0,0.3)', 
-                                padding: 20, 
-                                borderRadius: 16, 
-                                whiteSpace: 'pre-wrap', 
-                                fontFamily: 'inherit', 
-                                fontSize: 14, 
-                                lineHeight: 1.6,
-                                border: '1px solid rgba(255,255,255,0.05)',
-                                color: 'rgba(255,255,255,0.9)'
-                            }}>
-                                {optimizedText}
-                            </pre>
-                        </div>
-                        <div style={{ padding: 20, background: 'rgba(255,255,255,0.02)', textAlign: 'right' }}>
-                            <button className="btn-primary-premium" onClick={() => { navigator.clipboard.writeText(optimizedText); alert('Copied to clipboard!'); }} style={{ height: 44, paddingInline: 24 }}>
-                                COPY OPTIMIZED TEXT
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             <style>{`
+                .resume-intro-container {
+                    padding: 20px 0;
+                    color: inherit;
+                }
+                .resume-intro-grid {
+                    display: grid;
+                    grid-template-columns: 1.2fr 1fr;
+                    gap: 40px;
+                    align-items: center;
+                }
+                @media (max-width: 900px) {
+                    .resume-intro-grid {
+                        grid-template-columns: 1fr;
+                        gap: 40px;
+                    }
+                    .resume-intro-visual { order: -1; }
+                }
                 .premium-zone:hover {
                     box-shadow: 0 0 30px rgba(139, 92, 246, 0.1);
                     transform: translateY(-2px);

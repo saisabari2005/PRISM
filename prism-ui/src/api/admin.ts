@@ -111,6 +111,40 @@ export interface StudentListItem {
     streak_count?: number;
     show_game_badge?: boolean;
     avatar_url?: string;
+    // Additional profile fields for Database View
+    phone?: string;
+    personal_email?: string;
+    year_of_study?: number;
+    semester?: number;
+    current_cgpa?: number;
+    skills?: string;
+    domain_id?: string;
+    // Personal Information
+    date_of_birth?: string;
+    gender?: string;
+    blood_group?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    // Family Information
+    father_name?: string;
+    mother_name?: string;
+    parent_phone?: string;
+    // Academic (More)
+    tenth_percentage?: number;
+    twelfth_percentage?: number;
+    diploma_percentage?: number;
+    backlogs?: number;
+    // Professional (More)
+    linkedin_url?: string;
+    github_url?: string;
+    portfolio_url?: string;
+    bio?: string;
+    // Placement
+    placement_status?: string;
+    placement_willing?: boolean;
+    resume_version?: number;
 }
 
 export interface StudentListResponse {
@@ -231,6 +265,11 @@ export async function deletePost(postId: string, requestorId: string, requestorR
     return data;
 }
 
+export async function updatePost(postId: string, payload: Partial<CreatePostPayload>): Promise<{ message: string }> {
+    const { data } = await api.put(`/feed/${postId}`, payload);
+    return data;
+}
+
 export async function getS3UploadUrl(fileName: string, contentType: string): Promise<{ upload_url: string; file_url: string }> {
     const { data } = await api.get('/feed/upload', {
         params: { file_name: fileName, content_type: contentType }
@@ -240,6 +279,21 @@ export async function getS3UploadUrl(fileName: string, contentType: string): Pro
 
 export async function getGlobalRankings(): Promise<Analytics> {
     const { data } = await api.get<Analytics>('/analytics/global-rankings');
+    return data;
+}
+
+export interface TrendDataPoint {
+    date: string;
+    score: number;
+    timestamp?: number;
+}
+
+export async function getPerformanceTrend(timeframe: string, department?: string, domain?: string): Promise<TrendDataPoint[]> {
+    const params: Record<string, string> = { timeframe };
+    if (department) params.department = department;
+    if (domain) params.domain = domain;
+    
+    const { data } = await api.get<TrendDataPoint[]>('/admin/analytics/trend', { params });
     return data;
 }
 

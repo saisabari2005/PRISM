@@ -1,0 +1,53 @@
+# ── Python cache ──────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ── Virtual environments ───────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ── Environment / secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+*.env
+
+# ── Node / frontend junk (temp-sai has these) ─────────────────────────────────
+node_modules/
+dist/
+build/
+src/
+package.json
+package-lock.json
+tsconfig.json
+vite.config.ts
+index.html
+interview.html
+*.html
+
+# ── Interview output reports ───────────────────────────────────────────────────
+output/
+output.txt
+run_log.txt
+*.md
+*.txt
+!requirements.txt
+*.log
+
+# ── UV / Poetry lockfiles ─────────────────────────────────────────────────────
+uv.lock
+uv.toml
+pyproject.toml
+poetry.lock
+
+# ── Git ────────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+
+# ── Agent file (NOT part of this service) ─────────────────────────────────────
+db_based.py
+
+# ── Tests / misc ──────────────────────────────────────────────────────────────
+tests/
+*.test.py

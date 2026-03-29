@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { createPost, deletePost, getS3UploadUrl } from '../../api/admin';
+import { createPost, deletePost, updatePost, getS3UploadUrl } from '../../api/admin';
 import type { CreatePostPayload } from '../../api/admin';
 import { getPosts, getConfig } from '../../api/client';
 import type { Post } from '../../api/client';
@@ -17,7 +17,9 @@ import {
     Sparkles,
     Flame,
     Target,
-    Award
+    Award,
+    MoreVertical,
+    Upload
 } from 'lucide-react';
 import IconMorphLoader from '../IconMorphLoader';
 
@@ -54,6 +56,8 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
     const [isCreatingPost, setIsCreatingPost] = useState(false);
     const [postMsg, setPostMsg] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
     const [isDeletingPost, setIsDeletingPost] = useState<string | null>(null);
+    const [editingPostId, setEditingPostId] = useState<string | null>(null);
+    const [showOptionsPostId, setShowOptionsPostId] = useState<string | null>(null);
 
     // Filters
     const [typeFilter, setTypeFilter] = useState('All');
@@ -74,9 +78,6 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
         setPostsLoading(true);
         setPostsErr('');
         try {
-            // For fetching from backend:
-            // Admin: If deptFilter is "All", fetch "ALL". Otherwise fetch selected dept.
-            // HOD/Student: Always fetch based on their own department (which includes Public).
             let deptToFetch = 'ALL';
             if (userRole === 'admin') {
                 deptToFetch = deptFilter === 'All' ? 'ALL' : deptFilter;
@@ -109,7 +110,7 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
 
         setIsCreatingPost(true);
         try {
-            let media_url = '';
+            let media_url = editingPostId ? (posts.find(p => p.post_id === editingPostId)?.media_url || '') : '';
 
             if (postMediaFile) {
                 const urlRes = await getS3UploadUrl(postMediaFile.name, postMediaFile.type);
@@ -126,7 +127,6 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                 media_url = urlRes.file_url;
             }
 
-            // Custom author name format as requested
             let authorName = userInfo?.full_name || (userRole === 'admin' ? 'System Admin' : 'Department HOD');
             if (userRole === 'hod' && userDept) {
                 authorName = `HOD-${userDept}`;
@@ -143,18 +143,46 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                 action_link: postForm.action_link
             };
 
-            await createPost(payload);
+            if (editingPostId) {
+                // If editing, we mark it as edited in the payload if the title or content changed
+                // (Backend should handle setting the is_edited flag, but we'll include it here for clarity)
+                await updatePost(editingPostId, { ...payload });
+                setPostMsg({ type: 'ok', msg: 'Post updated successfully!' });
+            } else {
+                await createPost(payload);
+                setPostMsg({ type: 'ok', msg: 'Post published successfully!' });
+            }
 
-            setPostMsg({ type: 'ok', msg: 'Post published successfully!' });
             setPostForm({ title: '', content: '', type: 'General', target_dept: 'Public', action_link: '' });
             setPostMediaFile(null);
+            setEditingPostId(null);
             loadPosts();
         } catch (err: any) {
-            setPostMsg({ type: 'err', msg: err?.response?.data?.error ?? err.message ?? 'Failed to create post' });
+            setPostMsg({ type: 'err', msg: err?.response?.data?.error ?? err.message ?? `Failed to ${editingPostId ? 'update' : 'create'} post` });
         } finally {
             setIsCreatingPost(false);
         }
     }
+
+    const handleEditPost = (post: Post) => {
+        setEditingPostId(post.post_id);
+        setPostForm({
+            title: post.title,
+            content: post.content,
+            type: post.type,
+            target_dept: post.target_dept,
+            action_link: post.action_link
+        });
+        setShowOptionsPostId(null);
+        // Scroll to the edit form
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleCancelEdit = () => {
+        setEditingPostId(null);
+        setPostForm({ title: '', content: '', type: 'General', target_dept: 'Public', action_link: '' });
+        setPostMsg(null);
+    };
 
     async function handleDeletePost(postId: string) {
         if (!userInfo?.user_id) return;
@@ -172,12 +200,10 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
     const filteredPosts = useMemo(() => {
         let result = posts;
 
-        // 1. Filter by Post Type
         if (typeFilter !== 'All') {
             result = result.filter(p => p.type === typeFilter);
         }
 
-        // 2. Filter by Department (UI side to support "All/Public/MyDept" for HODs/Students)
         if (userRole !== 'admin' && deptFilter !== 'All') {
             if (deptFilter === 'Public') {
                 result = result.filter(p => p.target_dept === 'Public');
@@ -200,9 +226,9 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
 
     return (
         <div className="adm-panel" style={{ background: 'transparent', padding: 0 }}>
-            <div className={userRole === 'student' ? "feed-layout-grid" : ""}>
+            <div className="feed-layout-grid">
                 {/* Left Col: The Feed Viewer */}
-                <div className={userRole === 'student' ? "feed-main-col" : ""} style={{ flex: canPost ? 2 : 1, minWidth: '300px', width: '100%' }}>
+                <div className="feed-main-col">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
                         <div>
                             <h2 className="service-title" style={{ margin: 0, fontSize: 26, display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -213,7 +239,6 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                             </p>
                         </div>
                         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                            {/* Department Filter */}
                             <select
                                 className="input"
                                 style={{ width: 'auto', padding: '6px 12px', height: '38px', fontSize: '14px', borderRadius: 12 }}
@@ -231,7 +256,6 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                                 )}
                             </select>
 
-                            {/* Type Filter */}
                             <select
                                 className="input"
                                 style={{ width: 'auto', padding: '6px 12px', height: '38px', fontSize: '14px', borderRadius: 12 }}
@@ -267,7 +291,6 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                             <div className="empty-state">No {typeFilter === 'All' ? '' : typeFilter.toLowerCase()} announcements found.</div>
                         ) : (
                             filteredPosts.map(post => {
-                                // Author-aware deletion
                                 const isAuthor = post.author_id === userInfo?.user_id;
                                 const isAdmin = userRole === 'admin';
                                 const canDelete = isAdmin || isAuthor;
@@ -281,25 +304,50 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                                                 </span>
                                                 <span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 500 }}>
                                                     {new Date(post.created_at).toLocaleDateString()} • {post.author}
+                                                    {post.is_edited && <span style={{ color: 'var(--color-primary)', opacity: 0.8, fontStyle: 'italic', marginLeft: 6 }}>(Edited)</span>}
                                                 </span>
                                             </div>
                                             {canDelete && (
-                                                <button
-                                                    className="btn-outline"
-                                                    style={{ border: 'none', color: '#ef4444', background: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '32px', height: '32px', padding: 0, borderRadius: '10px' }}
-                                                    onClick={() => {
-                                                        if (confirm('Are you sure you want to delete this post?')) {
-                                                            handleDeletePost(post.post_id);
-                                                        }
-                                                    }}
-                                                    disabled={isDeletingPost === post.post_id}
-                                                >
-                                                    {isDeletingPost === post.post_id ? (
-                                                        <IconMorphLoader size="sm" inline />
-                                                    ) : (
-                                                        <Trash2 size={16} />
+                                                <div style={{ position: 'relative' }}>
+                                                    <button
+                                                        className="btn-outline"
+                                                        style={{ border: 'none', color: 'var(--color-text-muted)', background: 'var(--color-surface-alt)', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '32px', height: '32px', padding: 0, borderRadius: '10px' }}
+                                                        onClick={() => setShowOptionsPostId(showOptionsPostId === post.post_id ? null : post.post_id)}
+                                                    >
+                                                        <MoreVertical size={18} />
+                                                    </button>
+                                                    {showOptionsPostId === post.post_id && (
+                                                        <>
+                                                            <div 
+                                                                style={{ position: 'fixed', inset: 0, zIndex: 9 }} 
+                                                                onClick={() => setShowOptionsPostId(null)} 
+                                                            />
+                                                            <div className="card" style={{ position: 'absolute', right: 0, top: '40px', zIndex: 10, padding: '8px', minWidth: '130px', boxShadow: 'var(--shadow-lg)', border: '1px solid var(--color-border-light)' }}>
+                                                                <button 
+                                                                    className="btn-sm" 
+                                                                    style={{ width: '100%', justifyContent: 'flex-start', gap: '8px', background: 'transparent', border: 'none', color: 'var(--color-text)', display: 'flex', alignItems: 'center', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer' }}
+                                                                    onClick={() => handleEditPost(post)}
+                                                                >
+                                                                    <Pencil size={14} /> Edit
+                                                                </button>
+                                                                <div style={{ height: '1px', background: 'var(--color-border-light)', margin: '4px 0' }} />
+                                                                <button 
+                                                                    className="btn-sm" 
+                                                                    style={{ width: '100%', justifyContent: 'flex-start', gap: '8px', background: 'transparent', border: 'none', color: '#ef4444', display: 'flex', alignItems: 'center', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer' }}
+                                                                    onClick={() => {
+                                                                        if (confirm('Are you sure you want to delete this post?')) {
+                                                                            handleDeletePost(post.post_id);
+                                                                        }
+                                                                        setShowOptionsPostId(null);
+                                                                    }}
+                                                                    disabled={isDeletingPost === post.post_id}
+                                                                >
+                                                                    {isDeletingPost === post.post_id ? <IconMorphLoader size="sm" inline /> : <Trash2 size={14} />} Delete
+                                                                </button>
+                                                            </div>
+                                                        </>
                                                     )}
-                                                </button>
+                                                </div>
                                             )}
                                         </div>
                                         <h3 className="feed-post-title">{post.title}</h3>
@@ -334,59 +382,60 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                     </div>
                 </div>
 
-                {/* Right Col: Student Quick Stats (Only for Student) */}
-                {userRole === 'student' && (
-                    <div className="feed-sidebar-col">
-                        <div className="feed-widget">
-                            <h4 className="feed-widget-title">
-                                <TrendingUp size={18} className="text-primary" /> Quick Stats
-                            </h4>
-                            <div className="feed-stat-row">
-                                <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12 }}>
-                                    <Sparkles size={20} />
+                {/* Sidebar Column */}
+                <div className="feed-sidebar-col">
+                    {/* Student Quick Stats */}
+                    {userRole === 'student' && (
+                        <>
+                            <div className="feed-widget">
+                                <h4 className="feed-widget-title">
+                                    <TrendingUp size={18} className="text-primary" /> Quick Stats
+                                </h4>
+                                <div className="feed-stat-row">
+                                    <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12 }}>
+                                        <Sparkles size={20} />
+                                    </div>
+                                    <div>
+                                        <div className="feed-stat-value">{statsData?.prismScore?.toFixed(1) || '0.0'}</div>
+                                        <div className="feed-stat-label">Overall Average</div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div className="feed-stat-value">{statsData?.prismScore?.toFixed(1) || '0.0'}</div>
-                                    <div className="feed-stat-label">Overall Average</div>
+                                <div className="feed-stat-row">
+                                    <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(251, 191, 36, 0.1)', color: '#D97706' }}>
+                                        <Flame size={20} />
+                                    </div>
+                                    <div>
+                                        <div className="feed-stat-value">{statsData?.streak || 0} Days</div>
+                                        <div className="feed-stat-label">Activity Streak</div>
+                                    </div>
+                                </div>
+                                <div className="feed-stat-row" style={{ marginBottom: 0 }}>
+                                    <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(16, 185, 129, 0.1)', color: '#059669' }}>
+                                        <Target size={20} />
+                                    </div>
+                                    <div>
+                                        <div className="feed-stat-value" style={{ fontSize: 14, marginTop: 4 }}>{statsData?.topDomain || 'No Assessments'}</div>
+                                        <div className="feed-stat-label">Top Domain</div>
+                                    </div>
                                 </div>
                             </div>
-                            <div className="feed-stat-row">
-                                <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(251, 191, 36, 0.1)', color: '#D97706' }}>
-                                    <Flame size={20} />
-                                </div>
-                                <div>
-                                    <div className="feed-stat-value">{statsData?.streak || 0} Days</div>
-                                    <div className="feed-stat-label">Activity Streak</div>
-                                </div>
-                            </div>
-                            <div className="feed-stat-row" style={{ marginBottom: 0 }}>
-                                <div className="icon-box-primary" style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(16, 185, 129, 0.1)', color: '#059669' }}>
-                                    <Target size={20} />
-                                </div>
-                                <div>
-                                    <div className="feed-stat-value" style={{ fontSize: 14, marginTop: 4 }}>{statsData?.topDomain || 'No Assessments'}</div>
-                                    <div className="feed-stat-label">Top Domain</div>
-                                </div>
-                            </div>
-                        </div>
 
-                        <div className="feed-widget feed-pro-tip">
-                            <h4 className="feed-widget-title">
-                                <Award size={18} /> Pro Tip
-                            </h4>
-                            <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0, opacity: 0.9, fontWeight: 500 }}>
-                                Stay updated with the latest workshops and job opportunities to boost your PRISM score!
-                            </p>
-                        </div>
-                    </div>
-                )}
+                            <div className="feed-widget feed-pro-tip">
+                                <h4 className="feed-widget-title">
+                                    <Award size={18} /> Pro Tip
+                                </h4>
+                                <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0, opacity: 0.9, fontWeight: 500 }}>
+                                    Stay updated with the latest workshops and job opportunities to boost your PRISM score!
+                                </p>
+                            </div>
+                        </>
+                    )}
 
-                {/* Right Col: Create Post Form (Admin/HOD Only) */}
-                {canPost && (
-                    <div style={{ flex: 1, minWidth: '300px' }}>
-                        <div className="card" style={{ padding: 24, position: 'sticky', top: 20 }}>
+                    {/* Create Post Form (Admin/HOD Only) */}
+                    {canPost && (
+                        <div className="card" style={{ padding: 24 }}>
                             <h3 className="adm-section-h3" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <Pencil size={18} color="var(--color-primary)" /> Create New Post
+                                <Pencil size={18} color="var(--color-primary)" /> {editingPostId ? 'Edit Post' : 'Create New Post'}
                             </h3>
                             <form onSubmit={handleCreatePost} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                                 <div className="input-group">
@@ -412,40 +461,87 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
 
                                 <div className="input-group">
                                     <label className="adm-label">Title</label>
-                                    <input className="input" placeholder="Post Title"
+                                    <input className="input" placeholder="Post Title" 
                                         value={postForm.title} onChange={e => setPostForm({ ...postForm, title: e.target.value })} required />
                                 </div>
 
                                 <div className="input-group">
                                     <label className="adm-label">Content</label>
-                                    <textarea className="input" rows={4} placeholder="Write your announcement here..."
+                                    <textarea className="input" rows={4} placeholder="Write your announcement here..." 
                                         value={postForm.content} onChange={e => setPostForm({ ...postForm, content: e.target.value })} required />
                                 </div>
 
                                 <div className="input-group">
-                                    <label className="adm-label">Media Upload (Optional)</label>
-                                    <input className="input" type="file" style={{ padding: '8px' }}
-                                        onChange={e => {
-                                            if (e.target.files && e.target.files[0]) {
-                                                setPostMediaFile(e.target.files[0]);
-                                            }
-                                        }}
-                                        accept="image/*,video/*,.pdf" />
+                                    <label className="adm-label">Media Attachment (Optional)</label>
+                                    <div className="feed-upload-zone">
+                                        <input 
+                                            type="file" 
+                                            id="post-media-upload" 
+                                            style={{ display: 'none' }}
+                                            onChange={e => {
+                                                if (e.target.files && e.target.files[0]) {
+                                                    setPostMediaFile(e.target.files[0]);
+                                                }
+                                            }}
+                                        />
+                                        
+                                        {!postMediaFile && !(editingPostId && (posts.find(p => p.post_id === editingPostId)?.media_url)) && (
+                                            <label htmlFor="post-media-upload" className="upload-trigger">
+                                                <div className="upload-icon-container">
+                                                    <Upload size={24} />
+                                                </div>
+                                                <div className="upload-text-container">
+                                                    <span className="upload-main-text">Click to upload media</span>
+                                                    <span className="upload-sub-text">PNG, JPG, PDF (Max 10MB)</span>
+                                                </div>
+                                            </label>
+                                        )}
+
+                                        {postMediaFile && (
+                                            <div className="upload-preview-card">
+                                                <div className="upload-preview-info">
+                                                    <Paperclip size={18} className="text-primary" />
+                                                    <span className="upload-filename">{postMediaFile.name}</span>
+                                                </div>
+                                                <button type="button" className="icon-btn-sm" onClick={() => setPostMediaFile(null)} title="Remove file">
+                                                    <X size={16} />
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {editingPostId && !postMediaFile && posts.find(p => p.post_id === editingPostId)?.media_url && (
+                                            <div className="upload-preview-card existing-media">
+                                                <div className="upload-preview-info">
+                                                    <ExternalLink size={18} className="text-primary" />
+                                                    <span className="upload-filename">Current Attachment</span>
+                                                </div>
+                                                <label htmlFor="post-media-upload" className="upload-change-btn">
+                                                    Change
+                                                </label>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className="input-group">
                                     <label className="adm-label">Action Link (Optional)</label>
-                                    <input className="input" type="url" placeholder="https://"
+                                    <input className="input" type="url" placeholder="https://" 
                                         value={postForm.action_link || ''} onChange={e => setPostForm({ ...postForm, action_link: e.target.value })} />
                                 </div>
 
                                 <button className="btn-primary" type="submit" disabled={isCreatingPost} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                                     {isCreatingPost ? (
-                                        <><IconMorphLoader size="sm" inline /> Posting...</>
+                                        <><IconMorphLoader size="sm" inline /> {editingPostId ? 'Updating...' : 'Posting...'}</>
                                     ) : (
-                                        <><Send size={18} /> Submit Post</>
+                                        <><Send size={18} /> {editingPostId ? 'Update Post' : 'Submit Post'}</>
                                     )}
                                 </button>
+
+                                {editingPostId && (
+                                    <button type="button" className="btn-outline" onClick={handleCancelEdit} style={{ width: '100%', borderRadius: 12, height: 42 }}>
+                                        Cancel Edit
+                                    </button>
+                                )}
 
                                 {postMsg && (
                                     <div className={`status-banner ${postMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -457,8 +553,8 @@ export default function FeedTab({ userRole, userDept, statsData }: FeedTabProps)
                                 )}
                             </form>
                         </div>
-                    </div>
-                )}
+                    )}
+                </div>
             </div>
         </div>
     );

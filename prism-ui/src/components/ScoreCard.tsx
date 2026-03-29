@@ -5,13 +5,54 @@ interface ScoreCardProps {
     variant?: 'default' | 'inverted';
 }
 
+function interpolateColor(c1: number[], c2: number[], factor: number) {
+    const r = Math.round(c1[0] + factor * (c2[0] - c1[0]));
+    const g = Math.round(c1[1] + factor * (c2[1] - c1[1]));
+    const b = Math.round(c1[2] + factor * (c2[2] - c1[2]));
+    return [r, g, b];
+}
+
+export function getInterpolatedScoreColor(score: number) {
+    const stops = [
+        { score: 0,   base: [236, 72, 153], text: [190, 24, 93],  hex: '#EC4899' }, // Secondary Pink
+        { score: 350, base: [217, 70, 239], text: [162, 28, 175], hex: '#D946EF' }, // Fuchsia
+        { score: 500, base: [168, 85, 247], text: [126, 34, 206], hex: '#A855F7' }, // Purple-Pink
+        { score: 750, base: [139, 92, 246], text: [109, 40, 217], hex: '#8B5CF6' }  // Primary Purple
+    ];
+
+    let baseRgb = stops[3].base;
+    let textRgb = stops[3].text;
+    let hex = stops[3].hex;
+
+    if (score <= stops[0].score) {
+        baseRgb = stops[0].base;
+        textRgb = stops[0].text;
+        hex = stops[0].hex;
+    } else if (score < stops[3].score) {
+        for (let i = 0; i < stops.length - 1; i++) {
+            if (score >= stops[i].score && score <= stops[i+1].score) {
+                const range = stops[i+1].score - stops[i].score;
+                const factor = (score - stops[i].score) / range;
+                baseRgb = interpolateColor(stops[i].base, stops[i+1].base, factor);
+                textRgb = interpolateColor(stops[i].text, stops[i+1].text, factor);
+                
+                hex = `#${baseRgb.map(c => c.toString(16).padStart(2, '0')).join('')}`;
+                break;
+            }
+        }
+    }
+
+    return {
+        start: `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, 0.2)`,
+        end: hex,
+        track: `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, 0.1)`,
+        text: `rgb(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]})`,
+        hex: hex
+    };
+}
+
 function getScoreStyle(score: number) {
-    // Return softer, pastel gradients with a 'comet' effect (faded start, bright end)
-    // Scale: Pink (Minimum) -> Purple (Maximum)
-    if (score >= 750) return { start: 'rgba(139, 92, 246, 0.2)', end: '#8B5CF6', track: 'rgba(139, 92, 246, 0.1)', text: '#6D28D9' }; // Primary Purple
-    if (score >= 500) return { start: 'rgba(168, 85, 247, 0.2)', end: '#A855F7', track: 'rgba(168, 85, 247, 0.1)', text: '#7E22CE' }; // Purple-Pink
-    if (score >= 350) return { start: 'rgba(217, 70, 239, 0.2)', end: '#D946EF', track: 'rgba(217, 70, 239, 0.1)', text: '#A21CAF' }; // Fuchsia
-    return { start: 'rgba(236, 72, 153, 0.2)', end: '#EC4899', track: 'rgba(236, 72, 153, 0.1)', text: '#BE185D' };                 // Secondary Pink
+    return getInterpolatedScoreColor(score);
 }
 
 export default function ScoreCard({ score, label = 'PRISM SCORE', size = 'lg', variant = 'default' }: ScoreCardProps) {
@@ -43,7 +84,13 @@ export default function ScoreCard({ score, label = 'PRISM SCORE', size = 'lg', v
             <div style={{ position: 'relative', width: boxSize, height: boxSize, filter: 'drop-shadow(0px 8px 16px rgba(0,0,0,0.06))' }}>
                 <svg width={boxSize} height={boxSize} viewBox={`0 0 ${boxSize} ${boxSize}`}>
                     <defs>
-                        <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <linearGradient 
+                            id={gradientId} 
+                            x1="100%" 
+                            y1="50%" 
+                            x2={`${50 + 50 * Math.cos(pct * 2 * Math.PI)}%`} 
+                            y2={`${50 + 50 * Math.sin(pct * 2 * Math.PI)}%`}
+                        >
                             <stop offset="0%" stopColor={sStyle.start} />
                             <stop offset="100%" stopColor={sStyle.end} />
                         </linearGradient>

@@ -1,0 +1,16 @@
+# LiveKit agent plugin dependencies
+livekit
+livekit-agents
+livekit-plugins-deepgram
+livekit-plugins-groq
+livekit-plugins-silero
+livekit-plugins-bey
+
+# LLM / AI
+groq
+
+# Database
+asyncpg
+
+# Utilities
+python-dotenv

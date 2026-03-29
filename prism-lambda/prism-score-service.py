@@ -87,6 +87,7 @@ def lambda_handler(event, context):
                 "dept_domain_key": dept_domain_key,
                 "assessed_at":     now,
                 "updated_at":      now,
+                "pk_trend":        "SCORE", # Added for trend analytics
             }
         )
 

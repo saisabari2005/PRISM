@@ -1165,3 +1165,20 @@ These CSS classes follow a consistent pattern across Resume, Aptitude, and Inter
 9. **Avatar URL not yet wired**: `userInfo.avatar_url` is read by `NavBar` and `UserAvatar` but there's no backend upload endpoint for student profile pictures yet.
 
 10. **CSS `sidebar-is-open` layout class**: When the sidebar is open, `document.body` gets the class `sidebar-is-open`. The main content layout shifts accordingly via CSS. Don't remove this mechanism.
+
+---
+
+## 31. Phase 31 — Admin Dashboard UI/UX Normalization
+
+### AdminDashboard.tsx Overhaul
+1. **Dynamic Color Logic**: Removed the hardcoded `scoreColor` traffic-light function. `AdminDashboard.tsx` now imports and uses `getInterpolatedScoreColor` from `ScoreCard.tsx` to generate dynamic pink-to-purple comet colors representing PRISM indices. These colors are used contextually for data pills (`adm-score-pill`) and text highlights.
+2. **Chart Gradients**: Updated all 4 Recharts (`BarChart`s) plotting department and domain metrics exactly to match the Student Dashboard's styling. The static `<Cell>` rects were removed in favor of SVG `<linearGradient>`s dynamically using `getInterpolatedScoreColor`'s start/end properties via `<defs>`. 
+3. **UI Polish**:
+   - Replaced old top-level horizontal `.adm-tabs` completely in favor of the Sidebar UI.
+   - Converted `.adm-hero` to `.dashboard-hero` for a standardized aesthetic header.
+   - Upgraded static `.adm-kpi` boxes to `.glass-card .premium-stat-card` wrappers featuring customized `lucide-react` icons (FileText, LineChart, Building, Globe).
+   - Wrapped `AdminDashboard.tsx` exports natively inside layout structurally-aware wrappers (`<div className="app-shell">` and `<div className="dashboard-main">`) to prevent responsive `flex` layout viewport overflows when the `NavBar` side menu shifts width.
+
+### NavBar Sidebar Synchronization
+- `NavBar.tsx` received `ADMIN_TABS` configurations mirroring the state of `tab` within `AdminDashboard.tsx` (`overview`, `students`, `feed`, `create`, `settings`). 
+- Passed `activeTab` and `onTabChange` through `AdminDashboard` components directly into `<NavBar>` to control view rendering natively from the expanding Side Menu instead of utilizing locally-rendered Top Menu buttons.

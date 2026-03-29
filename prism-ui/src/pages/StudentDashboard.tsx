@@ -1,5 +1,5 @@
 import NavBar from '../components/NavBar';
-import ScoreCard from '../components/ScoreCard';
+import ScoreCard, { getInterpolatedScoreColor } from '../components/ScoreCard';
 import { useAuth } from '../auth/AuthContext';
 import { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -46,7 +46,8 @@ import {
     GraduationCap,
     Briefcase,
     Building2,
-    User
+    User,
+    ArrowUp
 } from 'lucide-react';
 import IconMorphLoader from '../components/IconMorphLoader';
 import UserAvatar from '../components/UserAvatar';
@@ -97,6 +98,7 @@ export default function StudentDashboard() {
     // Streak state for dashboard widget
     const [streak, setStreak] = useState<StreakData | null>(null);
     const [streakLoading, setStreakLoading] = useState(true);
+    const [showScrollTop, setShowScrollTop] = useState(false);
 
     // --- Smooth Scroll Logic for Sidebar Anchor Links ---
     useEffect(() => {
@@ -262,6 +264,18 @@ export default function StudentDashboard() {
             .catch(() => { /* silently ignore; profile.streak_count is the fallback */ })
             .finally(() => setStreakLoading(false));
     }, [loadProfile, loadDomainScores, loadConfig, loadPeerComparison, setUserInfo]);
+
+    useEffect(() => {
+        const handleScroll = () => {
+            if (window.scrollY > 400) {
+                setShowScrollTop(true);
+            } else {
+                setShowScrollTop(false);
+            }
+        };
+        window.addEventListener('scroll', handleScroll);
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
 
     // Sync rank into userInfo when globalAnalytics is loaded
     useEffect(() => {
@@ -447,57 +461,51 @@ export default function StudentDashboard() {
                                 {/* Column 2: Career Readiness (Resume & Interview) */}
                                 {/* Column 2: Career Readiness (Resume & Interview) */}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: '100%' }}>
-                                    <div className="card" style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: '24px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderLeft: '4px solid var(--color-primary)', position: 'relative' }} onClick={() => setTab('resume-analyser')} onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(8px)'; e.currentTarget.style.boxShadow = '0 10px 30px -10px rgba(var(--color-primary-rgb), 0.2)'; }} onMouseLeave={e => { e.currentTarget.style.transform = 'translateX(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
-                                        <div>
-                                            <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <FileText size={18} color="var(--color-primary)" /> Analyse Resume
-                                            </h3>
-                                            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>Get AI feedback on your CV</p>
+                                    <div className="qa-card qa-card-primary" onClick={() => setTab('resume-analyser')}>
+                                        <div className="qa-content">
+                                            <h3 className="qa-title"><FileText size={18} color="var(--color-primary)" /> Analyse Resume</h3>
+                                            <p className="qa-subtitle">Get AI feedback on your CV</p>
                                         </div>
-                                        <div style={{ background: 'var(--color-primary-bg)', color: 'var(--color-primary)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.3s' }}>
-                                            <ArrowRight size={18} />
+                                        <div className="qa-icon-wrapper">
+                                            <ArrowRight size={18} className="qa-arrow" />
                                         </div>
                                     </div>
 
-                                    <div className="card" style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: '24px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderLeft: '4px solid var(--color-secondary)', position: 'relative' }} onClick={() => setTab('interview')} onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(8px)'; e.currentTarget.style.boxShadow = '0 10px 30px -10px rgba(236, 72, 153, 0.2)'; }} onMouseLeave={e => { e.currentTarget.style.transform = 'translateX(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
-                                        <div>
-                                            <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <Mic size={18} color="var(--color-secondary)" /> Mock Interview
-                                            </h3>
-                                            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>Practice with AI feedback</p>
+                                    <div className="qa-card qa-card-secondary" onClick={() => setTab('interview')}>
+                                        <div className="qa-content">
+                                            <h3 className="qa-title"><Mic size={18} color="var(--color-secondary)" /> Mock Interview</h3>
+                                            <p className="qa-subtitle">Practice with AI feedback</p>
                                         </div>
-                                        <div style={{ background: 'rgba(236, 72, 153, 0.1)', color: 'var(--color-secondary)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.3s' }}>
-                                            <ArrowRight size={18} />
+                                        <div className="qa-icon-wrapper">
+                                            <ArrowRight size={18} className="qa-arrow" />
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* Column 3: Skill Mastery & Engagement (Aptitude & Games) */}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: '100%' }}>
-                                    <div className="card" style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: '24px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderLeft: '4px solid #8B5CF6', position: 'relative' }} onClick={() => setTab('aptitude')} onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(8px)'; e.currentTarget.style.boxShadow = '0 10px 30px -10px rgba(139, 92, 246, 0.2)'; }} onMouseLeave={e => { e.currentTarget.style.transform = 'translateX(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
-                                        <div>
-                                            <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <Brain size={18} color="#8B5CF6" /> Aptitude Mastery
-                                            </h3>
-                                            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>AI-powered MCQ practice</p>
+                                    <div className="qa-card qa-card-purple" onClick={() => setTab('aptitude')}>
+                                        <div className="qa-content">
+                                            <h3 className="qa-title"><Brain size={18} color="#8B5CF6" /> Aptitude Mastery</h3>
+                                            <p className="qa-subtitle">AI-powered MCQ practice</p>
                                         </div>
-                                        <div style={{ background: 'rgba(139, 92, 246, 0.1)', color: '#8B5CF6', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.3s' }}>
-                                            <ArrowRight size={18} />
+                                        <div className="qa-icon-wrapper">
+                                            <ArrowRight size={18} className="qa-arrow" />
                                         </div>
                                     </div>
 
-                                    <div className="card" style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: '24px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderLeft: '4px solid #F59E0B', background: 'linear-gradient(135deg, #FFFBEB, #FEF3C7)', position: 'relative' }} onClick={() => setTab('games')} onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(8px)'; e.currentTarget.style.boxShadow = '0 10px 30px -10px rgba(245, 158, 11, 0.2)'; }} onMouseLeave={e => { e.currentTarget.style.transform = 'translateX(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                                            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: 'rgba(245, 158, 11, 0.15)', borderRadius: '12px' }}>
-                                                <Flame size={32} color="#F59E0B" fill="#F59E0B" />
+                                    <div className="qa-card qa-card-amber" onClick={() => setTab('games')}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }} className="qa-content">
+                                            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '44px', height: '44px', background: 'rgba(245, 158, 11, 0.15)', borderRadius: '12px' }}>
+                                                <Flame size={24} color="#F59E0B" fill="#F59E0B" />
                                             </span>
                                             <div>
-                                                <h3 style={{ margin: 0, fontSize: '16px', color: '#92400E' }}>{streakLoading ? <IconMorphLoader size="sm" inline /> : (streak?.streak_count || 0)} Day Streak</h3>
-                                                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#A16207' }}>Play daily to earn badges!</p>
+                                                <h3 style={{ margin: 0, fontSize: '16px', color: '#92400E', fontWeight: 700 }}>{streakLoading ? <IconMorphLoader size="sm" inline /> : (streak?.streak_count || 0)} Day Streak</h3>
+                                                <p style={{ margin: '2px 0 0', fontSize: '13px', color: '#B45309', fontWeight: 500 }}>Play daily to earn badges!</p>
                                             </div>
                                         </div>
-                                        <div style={{ background: 'rgba(245, 158, 11, 0.1)', color: '#D97706', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.3s' }}>
-                                            <Gamepad2 size={20} />
+                                        <div className="qa-icon-wrapper">
+                                            <Gamepad2 size={20} className="qa-arrow" />
                                         </div>
                                     </div>
                                 </div>
@@ -676,6 +684,21 @@ export default function StudentDashboard() {
                                                 margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
                                                 barSize={60}
                                             >
+                                                <defs>
+                                                    {[
+                                                        peerComparison?.overall?.my_score ?? 0,
+                                                        peerComparison?.overall?.dept_avg ?? 0,
+                                                        peerComparison?.overall?.system_avg ?? 0
+                                                    ].map((score, idx) => {
+                                                        const colorStyle = getInterpolatedScoreColor(score);
+                                                        return (
+                                                            <linearGradient key={`grad-${idx}`} id={`colorScore-${idx}`} x1="0" y1="1" x2="0" y2="0">
+                                                                <stop offset="0%" stopColor={colorStyle.start} />
+                                                                <stop offset="100%" stopColor={colorStyle.end} />
+                                                            </linearGradient>
+                                                        );
+                                                    })}
+                                                </defs>
                                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(0,0,0,0.03)" />
                                                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 500 }} dy={10} />
                                                 <YAxis hide domain={[0, 1000]} />
@@ -684,9 +707,9 @@ export default function StudentDashboard() {
                                                     contentStyle={{ borderRadius: 12, border: 'none', boxShadow: 'var(--shadow-lg)', fontWeight: 600 }}
                                                 />
                                                 <Bar dataKey="score" radius={[12, 12, 12, 12]}>
-                                                    <Cell fill="var(--color-primary)" />
-                                                    <Cell fill="var(--color-secondary-light, #FBCFE8)" />
-                                                    <Cell fill="var(--color-border)" />
+                                                    {[0, 1, 2].map((_, idx) => (
+                                                        <Cell key={idx} fill={`url(#colorScore-${idx})`} />
+                                                    ))}
                                                     <LabelList dataKey="score" position="top" fill="var(--color-text)" fontSize={14} fontWeight={800} offset={12} formatter={(v: any) => Number(v).toFixed(0)} />
                                                 </Bar>
                                             </BarChart>
@@ -1313,6 +1336,43 @@ export default function StudentDashboard() {
                     )}
                 </div>
             </main>
+            {tab === 'dashboard' && showScrollTop && (
+                <button
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                    style={{
+                        position: 'fixed',
+                        top: 100,
+                        right: 30,
+                        width: 44,
+                        height: 44,
+                        borderRadius: '12px',
+                        background: 'rgba(255, 255, 255, 0.9)',
+                        backdropFilter: 'blur(8px)',
+                        color: 'var(--color-primary)',
+                        border: '1px solid rgba(59, 130, 246, 0.2)',
+                        boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        zIndex: 1000,
+                        transition: 'all 0.3s ease'
+                    }}
+                    onMouseEnter={e => {
+                        e.currentTarget.style.transform = 'translateY(-2px)';
+                        e.currentTarget.style.boxShadow = '0 20px 25px -5px rgba(0, 0, 0, 0.1)';
+                        e.currentTarget.style.background = '#fff';
+                    }}
+                    onMouseLeave={e => {
+                        e.currentTarget.style.transform = 'translateY(0)';
+                        e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0, 0, 0, 0.1)';
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.9)';
+                    }}
+                    title="Back to Top"
+                >
+                    <ArrowUp size={20} />
+                </button>
+            )}
         </div>
     );
 }

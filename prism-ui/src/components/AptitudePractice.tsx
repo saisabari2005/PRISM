@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import IconMorphLoader from './IconMorphLoader';
 import '../aptitude.css';
+import { generateAptitudeQuestions } from '../api/student';
 
-const GROQ_API_KEY = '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';
-
+// GROQ logic moved to backend Lambda component securely
 const TOPICS = {
     'Quantitative Aptitude': [
         'Number System', 'Percentages', 'Ratio and Proportion', 'Averages',
@@ -85,64 +85,8 @@ export default function AptitudePractice() {
         setTopic(selectedTopic);
         setView('loading');
         
-        const prompt = `Generate exactly 10 MCQ questions for:
-Category: ${category}
-Topic: ${selectedTopic}
-Difficulty: ${level}
-
-Return ONLY a valid JSON array with this exact structure:
-[
-  {
-    "question": "...",
-    "optionA": "...",
-    "optionB": "...",
-    "optionC": "...",
-    "optionD": "...",
-    "answer": "B",
-    "explanationA": "...",
-    "explanationB": "...",
-    "explanationC": "...",
-    "explanationD": "..."
-  }
-]`;
-
         try {
-            const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${GROQ_API_KEY}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: 'llama-3.3-70b-versatile',
-                    messages: [
-                        { role: 'system', content: 'You are a placement aptitude question generator.' },
-                        { role: 'user', content: prompt }
-                    ],
-                    temperature: 0.75
-                })
-            });
-
-            if (!response.ok) throw new Error('API request failed');
-
-            const data = await response.json();
-            const jsonStr = data.choices[0].message.content.trim();
-            const match = jsonStr.match(/\[[\s\S]*\]/);
-            if (!match) throw new Error('No JSON data foundation');
-            
-            const generated = JSON.parse(match[0]);
-            const formatted = generated.map((q: any, i: number) => ({
-                id: i,
-                text: q.question,
-                options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD },
-                answer: String(q.answer).trim().toUpperCase().charAt(0),
-                explanations: {
-                    A: q.explanationA || '',
-                    B: q.explanationB || '',
-                    C: q.explanationC || '',
-                    D: q.explanationD || ''
-                }
-            }));
+            const formatted = await generateAptitudeQuestions(category!, selectedTopic, level);
 
             setQuestions(formatted);
             setAnswers({});

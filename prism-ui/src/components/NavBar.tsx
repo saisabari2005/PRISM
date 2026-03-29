@@ -16,7 +16,11 @@ import {
     LogOut,
     Search,
     Megaphone,
-    Menu
+    Menu,
+    LineChart,
+    Building,
+    Users,
+    UserPlus
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 
@@ -49,20 +53,24 @@ const STUDENT_TABS: NavItem[] = [
 ];
 
 const HOD_TABS: NavItem[] = [
-    { id: 'overview', icon: <BarChart3 size={18} />, label: 'Overview' },
-    { id: 'students', icon: <User size={18} />, label: 'Students' },
-    { id: 'create', icon: <Target size={18} />, label: 'Create' },
+    { id: 'overview', icon: <FileText size={18} />, label: 'Overview' },
     { id: 'feed', icon: <Megaphone size={18} />, label: 'Announcements' },
+    { id: 'students', icon: <Users size={18} />, label: 'Students' },
+    { id: 'trend', icon: <LineChart size={18} />, label: 'Performance Trend' },
+    { id: 'dept-ranking', icon: <Trophy size={18} />, label: 'Department Ranking' },
+    { id: 'domain-menu', icon: <Target size={18} />, label: 'Domain Menu' },
+    { id: 'create', icon: <UserPlus size={18} />, label: 'Registration' },
     { id: 'settings', icon: <Settings size={18} />, label: 'Settings' },
 ];
 
 const ADMIN_TABS: NavItem[] = [
     { id: 'overview', icon: <BarChart3 size={18} />, label: 'Overview' },
-    { id: 'students', icon: <User size={18} />, label: 'Students' },
-    { id: 'hods', icon: <Target size={18} />, label: 'HODs' },
-    { id: 'create', icon: <Target size={18} />, label: 'Create' },
-    { id: 'config', icon: <Settings size={18} />, label: 'Config' },
     { id: 'feed', icon: <Megaphone size={18} />, label: 'Announcements' },
+    { id: 'students', icon: <Users size={18} />, label: 'Students' },
+    { id: 'hods', icon: <User size={18} />, label: 'HODs' },
+    { id: 'analytics', icon: <LineChart size={18} />, label: 'Analytics & Strategy' },
+    { id: 'departments', icon: <Building size={18} />, label: 'Departments' },
+    { id: 'domains', icon: <Target size={18} />, label: 'Domains' },
     { id: 'settings', icon: <Settings size={18} />, label: 'Settings' },
 ];
 
@@ -78,10 +86,11 @@ const TAB_TITLES: Record<string, string> = {
     rankings: 'Global Rankings',
     insights: 'Performance Insights',
     'domain-expertise': 'Domain Expertise',
-    overview: 'Overview',
-    students: 'Students',
+    overview: 'Department Overview',
+    students: 'Student Directory',
+    trend: 'Performance Trend',
     hods: 'HODs',
-    create: 'Create User',
+    create: 'Create Student',
     config: 'Configuration',
     settings: 'App Settings',
 };
@@ -114,6 +123,12 @@ export default function NavBar({ activeTab, onTabChange, tabs, pageTitle }: NavB
         // Removed setMobileOpen(false) to keep sidebar persistent as requested
     };
 
+    const displayName = userInfo?.full_name || (
+        role === 'ADMIN' ? 'Administrator' :
+            role === 'HOD' ? 'Department Head' :
+                'Student'
+    );
+
     return (
         <>
             {/* Mobile/Generic Backdrop */}
@@ -140,15 +155,15 @@ export default function NavBar({ activeTab, onTabChange, tabs, pageTitle }: NavB
                 <div className="sidebar-footer">
                     <div className="sidebar-user" onClick={() => { if (window.confirm('Are you sure you want to sign out?')) logout(); }}>
                         <UserAvatar
-                            name={userInfo?.full_name || ''}
+                            name={displayName}
                             size="md"
-                            avatarUrl={userInfo?.avatar_url}
+                            avatarUrl={role === 'ADMIN' ? '/logo.png' : userInfo?.avatar_url}
                             ignoreRankCircle={true}
                             showGameBadge={false}
                             allowZoom={false}
                         />
                         <div className="sidebar-uinfo">
-                            <span className="uinfo-name">{userInfo?.full_name || 'Student'}</span>
+                            <span className="uinfo-name">{displayName}</span>
                         </div>
                         <LogOut size={16} style={{ color: 'var(--color-text-muted)' }} />
                     </div>
@@ -206,10 +221,15 @@ export default function NavBar({ activeTab, onTabChange, tabs, pageTitle }: NavB
                         <Bell size={20} />
                         <span className="topbar-notif-dot" />
                     </button>
-                    <div className="topbar-avatar" title={userInfo?.full_name || 'Profile'} onClick={() => handleTabClick('profile')} style={{ cursor: 'pointer' }}>
-                        <UserAvatar 
-                            name={userInfo?.full_name || ''} 
-                            avatarUrl={userInfo?.avatar_url} 
+                    <div
+                        className="topbar-avatar"
+                        title={displayName}
+                        onClick={() => role === 'STUDENT' && handleTabClick('profile')}
+                        style={{ cursor: role === 'STUDENT' ? 'pointer' : 'default' }}
+                    >
+                        <UserAvatar
+                            name={displayName}
+                            avatarUrl={role === 'ADMIN' ? '/logo.png' : userInfo?.avatar_url}
                             size="sm"
                             allowZoom={false}
                             ignoreRankCircle={true}
