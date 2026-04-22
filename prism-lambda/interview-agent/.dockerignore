@@ -1,0 +1,51 @@
+# ── Python cache ──────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ── Virtual envs ─────────────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ── Secrets / env ─────────────────────────────────────────────────────────────
+.env
+.env.*
+
+# ── Node / Frontend (temp-sai has these — must not leak in) ──────────────────
+node_modules/
+dist/
+build/
+src/
+package.json
+package-lock.json
+tsconfig.json
+vite.config.ts
+
+# ── HTML / Legacy UI files ────────────────────────────────────────────────────
+*.html
+
+# ── Interview output reports ───────────────────────────────────────────────────
+output/
+audio/
+output.txt
+run_log.txt
+
+# ── Docs & other text files (keep requirements.txt) ──────────────────────────
+*.md
+*.txt
+!requirements.txt
+*.log
+
+# ── UV / Poetry lockfiles ─────────────────────────────────────────────────────
+uv.lock
+uv.toml
+pyproject.toml
+poetry.lock
+
+# ── Git ────────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+
+# ── Token server (NOT part of this image!) ───────────────────────────────────
+token_server.py

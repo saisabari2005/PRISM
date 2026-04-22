@@ -1,0 +1,39 @@
+# Ignore Python caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+.venv
+ENV/
+env.bak/
+venv.bak/
+
+# Ignore notebooks, logs, and docs
+*.ipynb
+*.log
+logs/
+docs/
+
+# Ignore local datasets and model weights
+data/
+*.pdf
+*.docx
+*.txt
+!requirements.txt
+
+# Ignore Git
+.git
+.gitignore
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Any UI/node stuff just in case
+node_modules/
+package.json
+package-lock.json

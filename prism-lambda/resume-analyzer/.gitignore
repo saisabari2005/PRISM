@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.pyc
+logs/
+data/cache/
+data/course_cache/
+data/skill_cache/

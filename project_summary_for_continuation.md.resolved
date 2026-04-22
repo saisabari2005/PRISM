@@ -1,0 +1,1040 @@
+# PRISM – Full Project Continuation Context
+
+> **Purpose**: Paste this entire document at the start of a new AI chat session to resume development without losing any context. This covers every layer: infra, backend, API, frontend, and recent changes.
+
+---
+
+## 1. What is PRISM?
+
+**PRISM** = Performance Ranking & Intelligence System for student Management.
+
+It is a web platform for an educational institution that:
+- Tracks student academic/skill performance through **domain-based assessments**.
+- Generates a **PRISM Score** (0–1000) per student per domain.
+- Provides Global & Department Rankings, Podium views, and Peer Comparisons.
+- Has a **Feed/Announcements** system for admins and HODs to broadcast messages.
+- Has a **Resume Analyser** (AI-powered, now deployed to **AWS Lambda via Docker container**).
+- Has an **AI Interview** simulation feature powered by **LiveKit** (token server on AWS Lambda, agent worker on **AWS ECS Fargate Spot**).
+
+---
+
+## 2. Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 + TypeScript (TSX), Vite |
+| Styling | Vanilla CSS (`index.css`, `interview.css`, `aptitude.css`, `games.css`, `dashboard.css`), no Tailwind |
+| Charts | `recharts` library |
+| Backend (Core) | AWS Lambda (Python 3.x + boto3) |
+| Backend (Resume) | AWS Lambda via Docker / ECR container image (`prism-resume-analyzer`) |
+| Backend (Interview Token) | AWS Lambda via Docker / ECR container image (`prism-interview-token`) |
+| Backend (Interview Agent) | AWS ECS Fargate Spot / ECR container image (`prism-interview-agent`) |
+| Auth | AWS Cognito (Hosted UI + JWT) |
+| API | AWS API Gateway HTTP API v2 |
+| Database | AWS DynamoDB |
+| Email | AWS SES |
+| Container Registry | AWS ECR (`ap-south-1`) |
+| Region | `ap-south-1` (Mumbai) |
+
+---
+
+## 3. File Structure
+
+```
+PRISM/
+├── prism-ui/                        # React Frontend
+│   └── src/
+│       ├── api/
+│       │   ├── client.ts            # Axios instance + getConfig()
+│       │   ├── student.ts           # Student-role API functions & interfaces
+│       │   ├── hod.ts               # HOD-role API functions
+│       │   ├── admin.ts             # Admin-role API functions & global rankings
+│       │   ├── resume-analyser.ts   # Resume analyser API (points to Lambda URL)
+│       │   └── interview.ts         # Interview token API (points to Lambda URL)
+│       ├── auth/
+│       │   └── AuthContext.tsx      # Cognito auth state (token, userInfo, setUserInfo)
+│       ├── components/
+│       │   ├── NavBar.tsx           # Shared sidebar + topbar layout component
+│       │   ├── ScoreCard.tsx        # getInterpolatedScoreColor() – pink-to-purple gradients
+│       │   ├── AIInterview.tsx      # Full LiveKit interview UI state machine
+│       │   ├── ResumeAnalyser.tsx   # Resume analysis UI
+│       │   ├── AptitudePractice.tsx # AI-generated MCQ practice (Groq)
+│       │   ├── GamesTab.tsx         # Mini-games (ZIP maze + Bug hunt + leaderboards)
+│       │   ├── PromotionCarousel.tsx # Hero section for Student Dashboard
+│       │   ├── SettingsTab.tsx      # User settings & preferences
+│       │   ├── UserAvatar.tsx       # Avatar with rank ring, streak badge, zoom
+│       │   ├── IconMorphLoader.tsx  # Animated loader component
+│       │   └── admin/
+│       │       ├── FeedTab.tsx      # Shared Announcements Feed component
+│       │       ├── AdminPerformanceTrend.tsx
+│       │       └── AdminStrategyMatrix.tsx
+│       ├── pages/
+│       │   ├── Login.tsx            # Cognito Hosted UI redirect + auto-login
+│       │   ├── Callback.tsx         # Cognito OAuth callback handler
+│       │   ├── StudentDashboard.tsx # Main student experience
+│       │   ├── HodDashboard.tsx     # Department head view
+│       │   └── AdminDashboard.tsx   # Full admin analytics + management
+│       ├── styles/
+│       │   └── interview.css        # Scoped AI Interview module styles
+│       ├── aptitude.css             # Aptitude module styles
+│       ├── dashboard.css            # Dashboard-specific styles
+│       ├── games.css                # Games module styles
+│       └── index.css                # Global design system
+│
+└── prism-lambda/
+    ├── user-service.py              # Auth & Profile management (ZIP deploy)
+    ├── assessment-service.py        # Assessment logic & PRISM scores
+    ├── game-service.py              # ZIP, Bug, Streaks, Leaderboards
+    ├── feed-service.py              # Announcements system
+    ├── hod-service.py               # HOD-specific student management
+    ├── admin-analytics-service.py   # Higher-level analytics
+    ├── aptitude-service.py          # Aptitude question proxy
+    ├── prism-score-service.py       # Score helper
+    ├── performance_trend.py         # Performance trend analytics
+    │
+    ├── resume-analyzer/             # ⬅ DOCKER container → AWS Lambda
+    │   ├── Dockerfile
+    │   ├── deploy.ps1               # Build & push to ECR
+    │   ├── main.py                  # FastAPI app + Mangum handler
+    │   ├── requirements.txt
+    │   ├── download_models.py       # Pre-downloads NLP models in Docker build
+    │   ├── routers/                 # upload.py, analyze.py
+    │   └── services/                # NLP/AI analysis logic
+    │
+    ├── interview-token/             # ⬅ DOCKER container → AWS Lambda
+    │   ├── Dockerfile
+    │   ├── deploy.ps1               # Build & push to ECR
+    │   ├── token_server.py          # FastAPI + Mangum handler
+    │   └── requirements.txt
+    │
+    └── interview-agent/             # ⬅ DOCKER container → AWS ECS Fargate Spot
+        ├── Dockerfile
+        ├── deploy.ps1               # Build & push to ECR
+        ├── db_based.py              # LiveKit Agent worker (Groq + asyncpg)
+        └── requirements.txt
+```
+
+---
+
+## 4. DynamoDB Tables
+
+| Table Name | Partition Key | Sort Key | Description |
+|---|---|---|---|
+| `Users` | `user_id` (Cognito sub) | — | All users: students, HODs, admins |
+| `Departments` | `department_id` | — | List of departments |
+| `Domains` | `domain_id` | — | List of skill domains |
+| `Assessments` | `user_id` | `assessed_at` | Raw assessment records |
+| `UserDomainScores` | `user_id` | `score_key` | Best score per domain per user |
+| `Resumes` | `user_id` | `version_number` | Student resume uploads |
+| `InterviewSessions` | `user_id` | `session_id` | AI Interview session data |
+| `prism-announcements` | `post_id` | — | Feed/announcements posts |
+| `GameDailyScores` | `user_id` | `game_date` (IST YYYY-MM-DD) | Daily game scores per student |
+
+### `Users` Table Item Shape
+```python
+{
+    "user_id": "cognito-sub-uuid",
+    "email": "student@college.edu",
+    "full_name": "John Doe",
+    "reg_no": "21CS001",
+    "department_id": "CSE",
+    "role": "STUDENT" | "HOD" | "ADMIN",
+    "profile_completed": True,
+    "profile_completion_percentage": 85,
+    # --- Student editable fields ---
+    "phone": "9999999999",
+    "personal_email": "john@gmail.com",
+    "date_of_birth": "2002-01-15",
+    "gender": "Male",
+    "blood_group": "O+",
+    "address": "123 Main St",
+    "city": "Chennai",
+    "state": "Tamil Nadu",
+    "pincode": "600001",
+    "father_name": "...",
+    "mother_name": "...",
+    "parent_phone": "...",
+    "year_of_study": 3,
+    "semester": 5,
+    "current_cgpa": 8.5,
+    "tenth_percentage": 92.0,
+    "twelfth_percentage": 88.0,
+    "diploma_percentage": None,
+    "backlogs": 0,
+    "skills": "Python, React, SQL",
+    "linkedin_url": "https://linkedin.com/in/...",
+    "github_url": "https://github.com/...",
+    "portfolio_url": "https://...",
+    "bio": "I love building things.",
+    "placement_willing": True,
+    "placement_status": "Available",
+    "resume_version": 2,
+    "avatar_url": "https://prism-profile-pics.s3.ap-south-1.amazonaws.com/...",
+    "streak_count": 7,
+    "game_xp": 450,
+    "coins": 45.0,
+    "created_at": "2024-01-01T00:00:00",
+    "updated_at": "2024-06-01T00:00:00",
+}
+```
+
+---
+
+## 5. Cognito Setup
+
+- **User Pool**: One pool for all users.
+- **Groups**: `ADMIN`, `HOD`, `STUDENT` — assigned at creation time.
+- **Auth Flow**: Hosted UI → OAuth Callback → `Callback.tsx` extracts JWT tokens → stored in `sessionStorage`.
+- **JWT Claims**: `cognito:groups` array is read by backend Lambda to enforce RBAC.
+- **Managed Login Branding**: Cognito Managed Login UI was customized using uploaded background images (`cognito_bg_light.png`, `cognito_bg_dark.png`) and the PRISM logo. This is configured in **AWS Cognito → Branding → Managed Login**.
+
+### Role Detection in `AuthContext.tsx`
+```typescript
+// Role extracted from JWT 'cognito:groups' claim
+const role = claims['cognito:groups']?.[0]; // 'ADMIN' | 'HOD' | 'STUDENT'
+```
+
+---
+
+## 6. Lambda (Backend) – `user-service.py`
+
+### All Routes
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `GET` | `/user/profile` | Any | Fetch own profile |
+| `PUT` | `/student/profile` | STUDENT | Update own editable profile fields |
+| `GET` | `/student/peer-profile` | STUDENT | Fetch LIMITED profile of another student |
+| `POST` | `/admin/create-hod` | ADMIN | Create HOD in Cognito + DynamoDB |
+| `POST` | `/hod/create-student` | HOD | Create STUDENT in Cognito + DynamoDB |
+| `GET` | `/admin/student-profile` | ADMIN | Full profile of any student by `user_id` |
+| `GET` | `/hod/student-profile` | HOD | Full profile of student in HOD's dept |
+| `GET` | `/admin/students` | ADMIN | List all students |
+| `GET` | `/hod/students` | HOD | List students in HOD's dept only |
+| `GET` | `/admin/hods` | ADMIN | List all HODs |
+| `DELETE` | `/admin/delete-user` | ADMIN or HOD | Cascading delete |
+| `GET` | `/public/config` | Public | Returns departments and domains |
+| `POST` | `/admin/departments` | ADMIN | Create department |
+| `DELETE` | `/admin/departments` | ADMIN | Cascading dept delete |
+| `POST` | `/admin/domains` | ADMIN | Create domain |
+| `DELETE` | `/admin/domains` | ADMIN | Cascading domain delete |
+| `POST` | `/student/avatar-upload-url` | STUDENT | Get S3 pre-signed PUT URL for profile picture |
+
+### Avatar Upload Flow
+```
+1. Frontend calls POST /student/avatar-upload-url
+2. Lambda returns { upload_url (S3 pre-signed PUT), object_key }
+3. Frontend uploads image directly to S3 (PUT with Content-Type)
+4. Frontend saves final URL to profile via PUT /student/profile
+   avatarUrl = `https://prism-profile-pics.s3.ap-south-1.amazonaws.com/${object_key}`
+```
+
+---
+
+## 7. Lambda (Backend) – `assessment-service.py`
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `POST` | `/student/assessment/start` | STUDENT | Runs assessment, stores PRISM score |
+| `GET` | `/student/domain-scores` | STUDENT | All domain scores for calling user |
+| `GET` | `/student/peer-comparison` | STUDENT | `my_score`, `dept_avg`, `system_avg` per domain |
+| `GET` | `/analytics/global-rankings` | Any auth | Top 10 students system-wide |
+
+---
+
+## 8. Lambda (Backend) – `admin-analytics-service.py`
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `GET` | `/admin/analytics/overview` | ADMIN | Full analytics (filterable by dept, domain, min_score) |
+| `GET` | `/hod/analytics/overview` | HOD | Same, auto-filtered to HOD's department |
+
+---
+
+## 9. Lambda (Backend) – `game-service.py`
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `POST` | `/student/game/submit-score` | STUDENT | Submit ZIP or Bug game score. Awards XP + coins via DynamoDB `ADD`. |
+| `GET` | `/student/game/leaderboard` | STUDENT | Daily leaderboard top 10 per game. |
+| `GET` | `/student/game/activity` | STUDENT | Returns past 84 days of game activity for heatmap. |
+| `GET` | `/student/streak` | STUDENT | Get current streak, last activity, and start date. |
+| `POST` | `/student/streak/check-in` | STUDENT | Auto check-in to maintain streak count. |
+
+---
+
+## 10. AWS Infrastructure Migration (Recent — Phase 32)
+
+### What Changed
+
+The following services were migrated from **local development only** to **production AWS infrastructure** using Docker containers and ECR.
+
+---
+
+### 10a. Resume Analyzer → AWS Lambda (Container Image)
+
+**ECR Repo**: `prism-resume-analyzer`
+**Deploy Script**: `prism-lambda/resume-analyzer/deploy.ps1`
+**Architecture**: Docker container → ECR → Lambda (Container Image) → API Gateway Function URL
+
+**Key Design Decisions**:
+- Uses `public.ecr.aws/lambda/python:3.12` as the base image.
+- PyTorch is installed with CPU-only index to save ~2.5GB of image space.
+- Pre-downloads NLP models at Docker build time (`spacy en_core_web_sm`, HuggingFace BERT) via `download_models.py`.
+- Local FastAPI app wrapped with **Mangum** (`Mangum(app, lifespan="off")`) to produce a Lambda-compatible `handler(event, context)`.
+- **Triple-layer CORS safety net**:
+  1. Raw ASGI `CORSAlwaysMiddleware` — catches crashes before FastAPI's middleware runs.
+  2. FastAPI's built-in `CORSMiddleware` — handles standard requests.
+  3. `handler()` wrapper — ensures CORS headers on all Lambda responses including Mangum crashes.
+- Timeout: 2-3 minutes (cold start includes ML model loading).
+- Memory: 2GB+ (required for torch + spacy).
+- Environment variable: `GROQ_API_KEY`.
+
+**Dockerfile Summary**:
+```dockerfile
+FROM public.ecr.aws/lambda/python:3.12
+COPY requirements.txt ${LAMBDA_TASK_ROOT}
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r requirements.txt
+COPY download_models.py ${LAMBDA_TASK_ROOT}
+RUN python -m spacy download en_core_web_sm
+RUN python download_models.py
+COPY . ${LAMBDA_TASK_ROOT}
+RUN rm ${LAMBDA_TASK_ROOT}/download_models.py
+CMD [ "main.handler" ]
+```
+
+**Frontend Config Change**:
+- `src/api/resume-analyser.ts` → `ANALYSER_BASE` was updated from `http://localhost:8000` to the Lambda Function URL.
+
+---
+
+### 10b. Interview Token Server → AWS Lambda (Container Image)
+
+**ECR Repo**: `prism-interview-token`
+**Deploy Script**: `prism-lambda/interview-token/deploy.ps1`
+**Architecture**: Docker container → ECR → Lambda (Container Image) with **Function URL** (Auth: NONE)
+
+**Key Design Decisions**:
+- Same Mangum wrapping pattern as resume analyzer.
+- Same triple-layer CORS safety net.
+- Routes:
+  - `POST /token` — Mint LiveKit JWT + dispatch agent (as background task).
+  - `POST /extract-resume` — Accept PDF/DOCX/TXT, return extracted text.
+  - `GET /health` — Health check.
+- Agent dispatch uses `BackgroundTasks` so Lambda returns the token immediately and dispatches asynchronously.
+- Accepts `duration` (`3min`/`5min`/`10min`/`15min`) and `difficulty` (`beginner`/`intermediate`/`advanced`).
+- `INTERVIEW_BASE` in `src/api/interview.ts` must be updated to the Lambda Function URL after deploy.
+
+**Dockerfile Summary**:
+```dockerfile
+FROM public.ecr.aws/lambda/python:3.12
+COPY requirements.txt ${LAMBDA_TASK_ROOT}
+RUN pip install --no-cache-dir -r requirements.txt
+COPY token_server.py ${LAMBDA_TASK_ROOT}
+CMD ["token_server.handler"]
+```
+
+**Environment Variables Required**:
+- `LIVEKIT_URL` (must start with `wss://`)
+- `LIVEKIT_API_KEY`
+- `LIVEKIT_API_SECRET`
+- `AGENT_NAME` (default: `simple-interviewer`)
+
+---
+
+### 10c. Interview Agent Worker → AWS ECS Fargate Spot
+
+**ECR Repo**: `prism-interview-agent`
+**Deploy Script**: `prism-lambda/interview-agent/deploy.ps1`
+**Architecture**: Docker container → ECR → ECS Fargate Spot (long-running process — NOT Lambda)
+
+> ⚠️ **Critical**: The interview agent is a **long-running LiveKit worker**, not a Lambda function. It must run on ECS Fargate, not Lambda. Lambda's execution model (max 15m, no persistent connections) is incompatible with a LiveKit agent.
+
+**ECS Setup Guide**:
+1. Create cluster: `prism-interview-cluster` (Infrastructure: AWS Fargate)
+2. Create Task Definition: `prism-interview-agent`
+   - Launch type: Fargate | CPU: 0.25 vCPU | Memory: 0.5 GB
+   - Container: `prism-interview-agent`, Image: ECR URL
+3. Create Service from Task Definition
+   - Capacity Provider: `FARGATE_SPOT` (cost-saving)
+   - Desired tasks: 1 (set to 0 when interviews aren't running)
+4. No load balancer needed — agent connects **outbound** to LiveKit Cloud.
+
+**Dockerfile Summary**:
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY db_based.py .
+CMD ["python", "db_based.py", "start"]
+```
+
+**Environment Variables Required**:
+- `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+- `AGENT_NAME` (`simple-interviewer`)
+- `GROQ_API_KEY`
+- `POSTGRES_DSN` (`postgresql://...`)
+
+---
+
+## 11. Deploy Scripts (PowerShell)
+
+All three services have a `deploy.ps1` script that:
+1. Builds the Docker image (`docker build --provenance=false`)
+2. Creates ECR repo if it doesn't exist
+3. Authenticates Docker to ECR
+4. Tags the image
+5. Pushes to ECR
+
+Run from within each service directory:
+```powershell
+cd prism-lambda/resume-analyzer && ./deploy.ps1
+cd prism-lambda/interview-token && ./deploy.ps1
+cd prism-lambda/interview-agent && ./deploy.ps1
+```
+
+---
+
+## 12. Frontend API Layer (`src/api/`)
+
+### `client.ts`
+- Axios instance with base URL from `VITE_API_BASE_URL` env var.
+- Attaches `Authorization: Bearer <token>` header from `sessionStorage`.
+- `getConfig()`: Calls `/public/config` → returns `{ departments: [{id, name}], domains: [{id, name}] }`.
+
+### `resume-analyser.ts`
+- `ANALYSER_BASE`: Now points to **Lambda Function URL** (not localhost:8000).
+- Key functions: `uploadResume(file)`, `analyzeResume(req)`, `getCoursesForSkill(skill)`, `optimizeResume(text, jd)`.
+
+### `interview.ts`
+- `INTERVIEW_BASE`: Now points to **Lambda Function URL** (not localhost:7880).
+- `getInterviewToken(params)`: `POST /token` → `{ token, livekit_url, room }`.
+- `extractResume(file)`: `POST /extract-resume` → `{ text }`.
+
+---
+
+## 13. Phase History
+
+| Phase | Feature | Status |
+|---|---|---|
+| 1–7 | Core auth (Cognito), base CRUD, profile management, assessment engine | ✅ Done |
+| 8 | Peer Comparison (recharts bar chart, dept avg vs system avg) | ✅ Done |
+| 9 | IAM hardening (least-privilege DynamoDB policy) | ✅ Done |
+| 11 | Cognito logout URL fix | ✅ Done |
+| 12 | Auto-login redirect on revisit | ✅ Done |
+| 13 | Login page redesign (split-screen, glassmorphism) | ✅ Done |
+| 14 | "Clean Light" redesign | ✅ Done |
+| 15 | Resume Analyser integration (initial local FastAPI on port 8000) | ✅ Done |
+| 16 | Admin Ranking Podium (Olympic-style gold/silver/bronze) | ✅ Done |
+| 17 | HOD empty page fix + HOD & Student Podiums | ✅ Done |
+| 18 | Student Peer Profile modal + Domain column in ranking table | ✅ Done |
+| 19 | Premium UI redesign for Peer Profile modal + HOD cross-dept access | ✅ Done |
+| 20 | Mini-Games Module: ZIP maze + Bug hunt, Streak system, XP & Coins | ✅ Done |
+| 21–22 | Paged Streak Graph & Activity History endpoint | ✅ Done |
+| 23 | Timezone (IST) & Persistence Fixes | ✅ Done |
+| 24 | Game UI polish: result display, Drop Game, timer sync | ✅ Done |
+| 25 | ZIP Puzzle Hardening: Hamiltonian audit (30 solvable puzzles), difficulty badges | ✅ Done |
+| 26 | Aptitude Mastery: AI-generated MCQ via Groq (Llama-3.3-70b) | ✅ Done |
+| 27 | Engagement V2: Daily Leaderboards, Activity Heatmaps, Streak Milestones | ✅ Done |
+| 28 | Dashboard V2: PromotionCarousel, Performance Insights, Domain Expertise, smooth-scroll | ✅ Done |
+| 29 | AI Interview UI Overhaul: premium header, session guidelines, meta-row, visualizers | ✅ Done |
+| 30 | Backend lint cleanup in `temp-sai/` — Pyright suppression | ✅ Done |
+| 31 | Admin Dashboard UI/UX Normalization: dynamic color gradients, sidebar nav, premium KPIs | ✅ Done |
+| 32 | **AWS Migration of Local Services**: Resume Analyzer → Lambda (Docker/ECR), Interview Token Server → Lambda (Docker/ECR), Interview Agent → ECS Fargate Spot (Docker/ECR). All Dockerized with deploy.ps1 scripts. Triple-layer CORS safety nets applied. | ✅ Done |
+| 33 | Cognito Managed Login Branding: custom background images uploaded, PRISM logo applied | ✅ Done |
+| 34 | Avatar upload: S3 pre-signed URL upload flow, `avatar_url` stored in DynamoDB, displayed in `UserAvatar` component across NavBar & topbar | ✅ Done |
+| 35 | AI Interview CSS Scoping: `interview.css` fully scoped under `.ai-interview-container` to prevent global layout regressions (sidebar disappearing). Premium intro screen with hero image & feature list. | ✅ Done |
+| 36 | PRISM Engine Domain ID unification: removed engine-side `UserDomainScores` direct write, standardized domain IDs, dynamic domain validation from DynamoDB, and full score breakdown sync in frontend save flow. | ✅ Done |
+| 37 | Assessment start hardening + persistence reliability: `StudentDashboard` now blocks progression when engine session creation fails (no silent local fallback), and the engine-backed persistence path was revalidated end-to-end. | ✅ Done |
+| 38 | UX refinement for fullscreen + tab navigation: resume-stage fullscreen prompt is guidance-only (no warning counter), while all other proctoring warnings/disqualification logic remains intact; Student/HOD/Admin tabs now reset scroll to top on each tab switch. | ✅ Done |
+
+---
+
+## 14. UI Design System
+
+### CSS Files Reference
+
+| File | What it covers |
+|---|---|
+| `src/index.css` | Global design system: variables, sidebar, topbar, podium, modal, peer profile, tables, buttons |
+| `src/dashboard.css` | Dashboard-specific: carousel, performance insight cards, domain expertise |
+| `src/aptitude.css` | Aptitude tab: question cards, MCQ options, accuracy bars, mastery indicators |
+| `src/games.css` | Games tab: ZIP grid, drag path, bug hunt, leaderboard, contribution graph |
+| `src/styles/interview.css` | AI Interview tab — **ALL styles scoped under `.ai-interview-container`** to prevent global CSS leakage |
+
+### CSS Variable Reference (from `index.css`)
+```css
+--color-primary: #7c3aed;         /* Violet — main accent */
+--color-primary-dark: #6d28d9;
+--color-primary-light: #a78bfa;
+--color-secondary: #ec4899;       /* Pink accent */
+--color-surface: #ffffff;
+--color-surface-2: #f8f7ff;       /* Very light violet tint */
+--color-border: #e4e0f7;
+--color-text: #1e1b4b;
+--color-text-muted: #6b7280;
+--color-accent: #ec4899;
+--color-success: #16a34a;
+--color-warning: #eab308;
+--color-error: #dc2626;
+--color-mint: #6EE7B7;
+--color-coral: #FB7185;
+--color-peach: #FBBF24;
+```
+
+### Premium Design Language Classes
+```css
+.service-container          /* Outer wrapper */
+.service-header             /* Flex row: icon + title + subtitle */
+.premium-icon-box           /* Gradient background icon holder */
+.service-title              /* Outfit 800 font, gradient text fill */
+.service-subtitle           /* Helper text below heading */
+.btn-primary-premium        /* Gradient CTA button */
+.glass-input                /* Semi-transparent textarea */
+.card.service-card          /* Main form card container */
+.steps-strip                /* Horizontal steps indicator */
+```
+
+### Score Color Logic (`ScoreCard.tsx`)
+```typescript
+// getInterpolatedScoreColor(score) — from pink (#ec4899) to purple (#7c3aed)
+// Used in: AdminDashboard charts, KPI cards, score pills, bar chart cells
+```
+
+---
+
+## 15. AI Interview Module
+
+### Architecture (Post-Migration)
+
+```
+Browser → POST /token → Lambda (prism-interview-token)
+                            ↓ dispatch
+                       LiveKit Cloud (wss://...)
+                            ↓
+                       ECS Fargate (prism-interview-agent/db_based.py)
+                            ↓
+                       Groq API (question generation + evaluation)
+                            ↓
+                       PostgreSQL (session storage)
+```
+
+### `AIInterview.tsx` State Machine
+```
+intro → setup → connecting → countdown → live → pending-eval → completed
+```
+
+| State | What is shown |
+|---|---|
+| `intro` | Hero screen with feature list and CTA |
+| `setup` | Form: name, job title, resume, duration, difficulty |
+| `connecting` | Loading overlay with animated steps |
+| `countdown` | 5-second countdown |
+| `live` | Avatar + transcript + meta-row + controls |
+| `pending-eval` | Synthesis progress bar |
+| `completed` | Full 360° evaluation report |
+
+### CSS Scoping Rule
+> ⚠️ **CRITICAL**: ALL styles in `src/styles/interview.css` MUST be nested under `.ai-interview-container`. Do NOT add selectors for `body`, `html`, or `.app` inside `interview.css`. These will override the dashboard layout and hide the sidebar.
+
+### Local Ports (for local development only)
+| Service | Port |
+|---|---|
+| Vite dev server | 5173 |
+| Interview Token Server | 7880 (local) or Lambda URL (production) |
+| Resume Analyzer | 8000 (local) or Lambda URL (production) |
+
+---
+
+## 16. NavBar & Sidebar
+
+### Sidebar Behavior
+- Hidden by default (collapsed).
+- Toggled by `☰` Menu button in topbar.
+- When open: adds `sidebar-is-open` to `document.body`.
+- Sidebar click does **NOT** auto-close (intentional — removed `setMobileOpen(false)` from `handleTabClick`).
+- Clicking backdrop closes sidebar.
+
+> ⚠️ **CRITICAL**: The `.sidebar-is-open` class on `document.body` is what enables the layout shift. Do NOT remove this mechanism. The Interview CSS was causing this to break by overriding global `body` styles — this was fixed by scoping everything under `.ai-interview-container`.
+
+### Student Tab IDs
+`dashboard`, `feed`, `resume-analyser`, `interview`, `aptitude`, `assessment`, `games`, `rankings`, `insights`, `domain-expertise`, `profile`, `settings`
+
+### HOD Tab IDs
+`overview`, `students`, `create`, `feed`, `settings`
+
+### Admin Tab IDs
+`overview`, `students`, `hods`, `feed`, `settings`, `analytics`, `departments`, `domains`
+
+---
+
+## 17. Known Issues / TODOs for Next Session
+
+1. **Interview CSS isolation**: Restored and scoped. If interview CSS breaks again, check that NO selector in `interview.css` is a global top-level selector (`body`, `html`, `:root`, `.app`). All must be nested under `.ai-interview-container`.
+
+2. **ECS Fargate Agent**: The agent (`db_based.py`) runs on ECS Fargate Spot. Set desired count to 0 when not in use. Scale up before demos.
+
+3. **PostgreSQL dependency**: `db_based.py` requires a live PostgreSQL connection (`POSTGRES_DSN`). Ensure the DB is accessible from ECS.
+
+4. **Lambda cold start for Resume Analyzer**: The first invocation after inactivity takes 30–60 seconds due to ML model loading (spacy + BERT). Implement a Lambda warmer if needed.
+
+5. **`INTERVIEW_BASE` in `interview.ts`**: Must be pointed to the Lambda Function URL after deploy. Verify this is NOT localhost in production.
+
+6. **`ANALYSER_BASE` in `resume-analyser.ts`**: Must be pointed to the Lambda Function URL. Verify this is NOT localhost in production.
+
+7. **`DURATION_MAP` in `AIInterview.tsx`**: `3min` and `5min` exist on backend but are not in `DURATION_MAP`. Extend if shorter durations are added to the setup form: `{ "3min": 180, "5min": 300, "10min": 600, "15min": 900 }`.
+
+8. **Search in Topbar is decorative**: The search input in `NavBar.tsx` is `readOnly`.
+
+9. **Notification bell is decorative**: No backend endpoint. Would need a new notification system.
+
+10. **ZIP solvability rule**: All 30 puzzles in `zipPuzzles.ts` are verified via Hamiltonian parity. Do NOT add new puzzles without passing this check.
+
+11. **Avatar S3 bucket**: The avatar image bucket is `prism-profile-pics` in `ap-south-1`. Ensure CORS is configured on the bucket to allow PUT from the browser origin.
+
+12. **OAuth redirect still dev-local**: `prism-ui/.env` currently has `VITE_REDIRECT_URI=http://localhost:5173/callback`. For production, this must be changed and mirrored in Cognito App Client callback/logout URLs.
+
+13. **Prism Engine CORS defaults are dev-local**: `prism-engine/backend/main.py` defaults `CORS_ALLOWED_ORIGINS` to localhost origins. Production domain(s) must be explicitly provided in ECS task env.
+
+14. **Interview token base URL is hardcoded in code**: `prism-ui/src/api/interview.ts` uses a constant `INTERVIEW_BASE` instead of `import.meta.env`. If the Function URL changes, frontend rebuild is required unless this is env-driven.
+
+15. **Prism Engine health dependency path mismatch**: `prism-engine/backend/main.py` checks `${INTERVIEW_TOKEN_URL}/status` in `/health`, but interview-token currently exposes `/health`. This can show false `degraded` status.
+
+16. **Prism Engine frontend URL uses raw public IP**: current `VITE_PRISM_ENGINE_URL` points to `http://3.7.255.161:9000`. For production stability, use ALB + Route53 DNS (and ideally TLS) to avoid IP churn.
+
+17. **Assessment engine dependency is now strict by design**: assessment start intentionally aborts if engine session creation fails (no local fallback). This is correct behavior, but support teams must treat engine availability as a hard dependency.
+
+---
+
+## 18. Routing and Auth Guards (`App.tsx`)
+
+```
+/ → Login.tsx
+/callback → Callback.tsx (OAuth exchange)
+/student → StudentDashboard.tsx [STUDENT only]
+/hod → HodDashboard.tsx [HOD only]
+/admin → AdminDashboard.tsx [ADMIN only]
+* → redirect to /
+```
+
+### RoleGuard Component
+```typescript
+function RoleGuard({ allowed, children }: { allowed: string[]; children: ReactElement }) {
+    const { token, role } = useAuth();
+    if (!token) return <Navigate to="/" replace />;
+    if (!allowed.includes(role ?? '')) return <Navigate to="/" replace />;
+    return children;
+}
+```
+
+---
+
+## 19. UserAvatar Component
+
+Located at `prism-ui/src/components/UserAvatar.tsx`.
+
+Props:
+- `name: string` — generates initials if no avatar URL.
+- `size: 'sm' | 'md' | 'lg'`
+- `avatarUrl?: string` — remote S3 image URL.
+- `rank?: number` — shows colored rank ring (gold for #1, silver for #2, etc.)
+- `streak?: number` — shows flame emoji badge.
+- `showGameBadge?: boolean` — shows XP/game badge overlay.
+- `ignoreRankCircle?: boolean` — hides rank ring decoration.
+- `allowZoom?: boolean` — enables click-to-zoom lightbox.
+
+---
+
+## 20. Streak System
+
+- **IST-based**: All dates computed as `Math.floor((Date.now() + 19800000) / 86400000)`.
+- **Streak Check-in**: Maintains consecutive days. Milestone badges at 3, 7, 30, 50, 100, 250, and 500 days.
+- **Milestones**: Bronze (3d), Silver (7d), Gold (30d), Cyan Gem (50d), Purple Zap (100d), Amber Star (250d), Rose Crown (500d).
+- **Display**: Flame emoji with count. Contribution graph shows active days per `game-service.py`.
+
+---
+
+## 21. PRISM Engine (Standalone Assessment Backend)
+
+### What is the PRISM Engine?
+
+The **PRISM Engine** is a standalone **FastAPI** server (`prism-engine/backend/`) that orchestrates the full multi-stage assessment pipeline. It is separate from the AWS Lambda backend and runs as its own process (e.g. on an EC2 instance or locally on port 9000).
+
+It is **not** a Lambda — it is a long-running FastAPI process because it:
+- Maintains stateful assessment sessions (multi-step: resume → aptitude → technical → interview).
+- Calls Groq/LLM APIs to generate reports.
+- Tracks malpractice events across the session lifecycle.
+
+### Architecture Overview
+
+```
+Frontend (StudentDashboard.tsx)
+        │
+        │ POST /api/session/start          ←─ Start session, get session_id
+        │ POST /api/resume/submit          ←─ Send resume score
+        │ POST /api/aptitude/submit        ←─ Send aptitude score
+        │ POST /api/technical/submit       ←─ Send technical score
+        │ POST /api/interview/complete     ←─ Send interview score
+        │ POST /api/score/calculate        ←─ Compute final PRISM score + generate LLM report
+        │ GET  /api/score/result/{id}      ←─ Fetch final result
+        ▼
+  PRISM Engine (FastAPI, port 9000)
+        │
+        ├── store.py              ←─ DynamoDB session store (PrismSessions table)
+        ├── routers/
+        │   ├── session.py        ←─ /api/session/* (start, domains)
+        │   ├── resume.py         ←─ /api/resume/*
+        │   ├── aptitude.py       ←─ /api/aptitude/*
+        │   ├── technical.py      ←─ /api/technical/*
+        │   ├── interview.py      ←─ /api/interview/*
+        │   ├── score.py          ←─ /api/score/* (calculate, result)
+        │   └── proctor.py        ←─ /api/proctor/* (malpractice events)
+        └── services/
+            ├── domain_jd.py      ←─ Domain ID → Job Description mapping (for LLM prompts)
+            ├── score_engine.py   ←─ Weighted score formula
+            └── report_gen.py     ←─ LLM report generation (Groq)
+```
+
+### DynamoDB Table Used by Engine
+
+| Table | Description |
+|---|---|
+| `PrismSessions` | Temporary assessment session data (TTL: 24h). Stores all stage scores, domain, integrity score, malpractice events, grade, and final PRISM score. |
+| `Domains` | Read by the engine at session start to validate incoming domain IDs. |
+
+#### `PrismSessions` Item Shape
+```python
+{
+    "session_id": "uuid",
+    "user_id": "cognito-sub",
+    "roll_no": "reg-no-or-name",
+    "domain": "aiml",             # ← domain_id (short code, e.g. "aiml", "cloud")
+    "stage": "resume" | "aptitude" | "technical" | "interview" | "complete",
+    "resume_score": 72.5,
+    "aptitude_score": 65.0,
+    "technical_score": 80.0,
+    "interview_score": 70.0,
+    "prism_score": 756.3,         # Final weighted score (0–1000)
+    "grade": {"grade": "A", "label": "Excellent", "color": "#10b981"},
+    "report": {...},              # LLM-generated full report JSON
+    "integrity_score": 100,       # Deducted on malpractice events
+    "disqualified": False,
+    "malpractice_events": [],
+    "completed_at": "ISO timestamp",
+    "created_at": "ISO timestamp",
+    "ttl": 1234567890,            # DynamoDB TTL for auto-expiry
+}
+```
+
+### Score Weights
+```python
+RESUME_WEIGHT    = 0.25  # 25%
+APTITUDE_WEIGHT  = 0.20  # 20%
+TECHNICAL_WEIGHT = 0.25  # 25%
+INTERVIEW_WEIGHT = 0.30  # 30%
+
+# Final score is on a 0–1000 scale. Since all inputs are already 0-1000, 
+# it directly applies the weights without any *10 multiplier:
+prism_score = (resume * 0.25 + aptitude * 0.20 + technical * 0.25 + interview * 0.30)
+```
+
+### Frontend API (`prism-ui/src/api/prism_engine.ts`)
+
+```typescript
+const ENGINE_URL = import.meta.env.VITE_PRISM_ENGINE_URL || 'http://localhost:9000';
+
+prismEngine.startSession(rollNo, domainId, userId)   // POST /api/session/start
+prismEngine.logProctorEvent(sessionId, eventType)    // POST /api/proctor/log-event
+prismEngine.updateStageScore(sessionId, stage, score) // POST /api/{stage}/submit
+prismEngine.calculateFinalScore(sessionId)            // POST /api/score/calculate
+prismEngine.getResult(sessionId)                      // GET  /api/score/result/{id}
+```
+
+**`EngineResult` interface:**
+```typescript
+export interface EngineResult {
+    session_id: string;
+    prism_score: number;
+    grade: { grade: string; label: string; color: string; };
+    report: any;
+    resume_score?: number;
+    aptitude_score?: number;
+    technical_score?: number;
+    interview_score?: number;
+    integrity_score: number;
+    completed_at: string;
+}
+```
+
+---
+
+## 22. PRISM Engine — Domain ID Sync Bug & Fix (Phase 36)
+
+### The Problem
+
+Assessment scores were appearing as **duplicate domain cards** in the Student Dashboard (e.g., one card for `"aiml"` and another for `"AI & ML"` or `"AI AND MACHINE LEARNING"`).
+
+**Root cause:** Three different naming conventions were in use simultaneously:
+- DynamoDB `Domains` table → `domain_id = "aiml"` (short codes)
+- PRISM Engine → was using display names like `"AI & ML"` as its internal domain key
+- `StudentDashboard.tsx` → had an `engineName` property in `DOMAIN_METADATA` that mapped domain IDs to the wrong engine display names
+
+This caused two separate DB rows to be written per assessment — one by the engine (wrong name) and one by the Lambda save endpoint (correct ID).
+
+### Additional Problem: Double-Write
+
+The engine's `score.py` was **directly writing to `UserDomainScores`** DynamoDB table via `boto3` after calculating the score. This collided with the separate write from `user-service.py` Lambda (`POST /student/assessment/save`), creating dual rows with different `domain_id` values.
+
+---
+
+### Fixes Applied
+
+#### 1. Removed Engine's Direct DB Write (`prism-engine/backend/routers/score.py`)
+- Deleted the entire `boto3` direct write to `UserDomainScores` from the engine.
+- **Rule established**: The PRISM Engine is read-only from `UserDomainScores`. Only the `user-service.py` Lambda writes there.
+
+#### 2. Standardized Domain IDs in `domain_jd.py` (`prism-engine/backend/services/domain_jd.py`)
+- Removed the static `DOMAINS = [...]` list.
+- `DOMAIN_JD_MAP` is now keyed strictly by domain ID short codes (e.g., `"aiml"`, `"da"`, `"cloud"`).
+- `get_all_domains()` now derives the list from `DOMAIN_JD_MAP.keys()` as a sync fallback.
+
+#### 3. Dynamic Domain Validation from DynamoDB (`prism-engine/backend/store.py`)
+- Added `get_domain_ids_from_db()` async function that scans the `Domains` DynamoDB table.
+- Falls back to hardcoded `["aiml", "da", "cloud", "devops", "cbs", "fullstack"]` if DB is unreachable.
+- Benefit: New domains added by Admin via the dashboard are instantly valid without engine redeployment.
+
+#### 4. Session.py Now Uses Async Domain Validation (`prism-engine/backend/routers/session.py`)
+- `start_session` now calls `await get_domain_ids_from_db()` for live validation.
+- The `/api/session/domains` endpoint also became async.
+- Import changed from `get_all_domains` to `get_domain_ids_from_db`.
+
+#### 5. Removed `engineName` Indirection from Frontend (`prism-ui/src/pages/StudentDashboard.tsx`)
+- Removed `engineName` field from `DOMAIN_METADATA` type and all entries.
+- `handleStartAssessment` now passes `domain.id` directly to the engine (no lookup).
+- `assessmentDomain` is now set to `domainFromDb.name` (human-readable, for UI display only).
+- `assessmentDomainId` is set to `domainFromDb.id` (canonical key used for DB writes).
+
+#### 6. `saveAssessmentScore` Now Passes Full Breakdown (`prism-ui/src/pages/StudentDashboard.tsx`)
+- After interview completes, the dashboard calls `prismEngine.getResult(sessionId)` to retrieve the full engine result.
+- It then calls `saveAssessmentScore(domainId, finalScore, breakdowns)` passing all sub-scores and the report to the Lambda.
+- The Lambda (`user-service.py`) writes the complete record including `resume_score`, `aptitude_score`, `technical_score`, `interview_score`, `integrity_score`, `grade`, and `report` to `UserDomainScores`.
+
+#### 7. `get_result` Returns Complete Data (`prism-engine/backend/routers/score.py`)
+- Added `technical_score` and `integrity_score` to the `GET /api/score/result/{session_id}` response.
+- Both fields were missing before, causing the frontend to show incomplete breakdown data.
+
+---
+
+### The Canonical Data Flow (Post-Fix)
+
+```
+1. Student clicks "Start Assessment" for domain "AI & ML" (id: "aiml")
+        │
+        ▼
+2. handleStartAssessment(domain={id:"aiml", name:"AI & ML"})
+   → prismEngine.startSession(rollNo, "aiml", userId)
+   → PrismSessions: { domain: "aiml", session_id: "uuid" }
+        │
+        ▼
+3. Student completes all stages → scores saved to PrismSessions
+        │
+        ▼
+4. prismEngine.calculateFinalScore(sessionId)
+   → prism_score computed, LLM report generated
+   → PrismSessions updated with prism_score, grade, report
+   (Engine does NOT write to UserDomainScores)
+        │
+        ▼
+5. prismEngine.getResult(sessionId)
+   → Returns { prism_score, resume_score, aptitude_score, technical_score,
+               interview_score, integrity_score, grade, report }
+        │
+        ▼
+6. saveAssessmentScore("aiml", prism_score, { all breakdowns })
+   → Lambda POST /student/assessment/save
+   → UserDomainScores: { user_id, domain_id: "aiml", prism_score, ...all breakdowns }
+        │
+        ▼
+7. Student Dashboard reloads domain scores
+   → getMyDomainScores() → fetches UserDomainScores
+   → domain_id "aiml" resolved to "AI & ML" via domains config
+   → Single card displayed correctly ✅
+```
+
+---
+
+### Manual Cleanup Required
+
+Old DynamoDB entries written before the fix may have incorrect `domain_id` values (e.g., `"AI & ML"`, `"Cloud"`, `"AI AND MACHINE LEARNING"`, `"Cloud Computing"`). These must be **manually deleted** from the `UserDomainScores` table in the AWS DynamoDB Console. Future assessments will write correctly.
+
+---
+
+### Files Modified in Phase 36
+
+| File | Change |
+|---|---|
+| `prism-engine/backend/store.py` | Added `get_domain_ids_from_db()`, `DOMAINS_TABLE_NAME` env var, fallback list |
+| `prism-engine/backend/services/domain_jd.py` | Removed static `DOMAINS` list; `DOMAIN_JD_MAP` keyed by ID; `get_all_domains()` derived from map keys |
+| `prism-engine/backend/routers/session.py` | Async domain validation via `get_domain_ids_from_db()`; `/domains` endpoint also async |
+| `prism-engine/backend/routers/score.py` | Removed direct `boto3` write to `UserDomainScores`; added `technical_score` + `integrity_score` to `get_result` response |
+| `prism-ui/src/api/prism_engine.ts` | Added `resume_score`, `aptitude_score`, `technical_score`, `interview_score` to `EngineResult` interface |
+| `prism-ui/src/pages/StudentDashboard.tsx` | Removed `engineName` from `DOMAIN_METADATA`; simplified `handleStartAssessment` to pass `domain.id` directly; `saveAssessmentScore` now sends full breakdown |
+
+---
+
+## 23. Latest Chat Updates (Post-Phase 36)
+
+### 23a. Assessment Start + Persistence Hardening (`StudentDashboard.tsx`)
+
+- `handleStartAssessment(...)` now **requires** successful engine session creation before entering assessment flow.
+- Silent `local-*` fallback progression is intentionally disabled.
+- If engine start fails, user sees a clear alert and assessment start is aborted.
+
+**Why this matters:** avoids non-persisted sessions that previously caused confusion when `PrismSessions` / `UserDomainScores` were expected to update.
+
+---
+
+### 23b. Fullscreen Prompt UX Refinement (`StudentDashboard.tsx`)
+
+User-requested behavior implemented:
+
+- On resume-upload completion, if fullscreen is not active, the fullscreen modal is shown in **guidance-only mode**.
+- In guidance-only mode:
+  - heading: “Return to Fullscreen”
+  - message: instructional only
+  - **no** `Warning X / Y` counter block shown
+- For actual proctoring violations (e.g., true fullscreen exits during proctored rounds), warning counts and disqualification behavior are unchanged.
+
+Implementation note:
+- New local state flag: `showFullscreenGuidanceOnly`.
+- The flag is only enabled for resume/upload-triggered fullscreen prompt path.
+
+---
+
+### 23c. Dashboard Tab Scroll Reset (Student + HOD + Admin)
+
+All dashboard pages now reset to top whenever side-menu tab changes:
+
+- `prism-ui/src/pages/StudentDashboard.tsx`
+- `prism-ui/src/pages/HodDashboard.tsx`
+- `prism-ui/src/pages/AdminDashboard.tsx`
+
+Each page now runs a `useEffect([tab])` that:
+
+1. scrolls `window` to top
+2. scrolls internal app containers (`.content-area`, `.adm-main`, `.adm-page-content`) to top
+
+Result: switching tabs always starts from top instead of preserving previous scroll offset.
+
+---
+
+## 24. Production Service Topology (Current Snapshot – Apr 2026)
+
+### Runtime Map
+
+| Layer | Runtime | Where It Runs | Current Endpoint / Target |
+|---|---|---|---|
+| Frontend (`prism-ui`) | Static SPA (Vite build output) | Dev currently local, prod hosting target required | Local dev: `http://localhost:5173` |
+| Core Business APIs (`user-service`, `assessment-service`, `game-service`, `feed-service`, `hod-service`, `admin-analytics-service`, etc.) | AWS Lambda + API Gateway HTTP API | AWS `ap-south-1` | `https://i2vn1wunf5.execute-api.ap-south-1.amazonaws.com` |
+| Resume Analyzer | AWS Lambda (container image from ECR) | AWS Lambda | `https://yywxgyczbzpo5m4d7xzifb6ejm0bmotc.lambda-url.ap-south-1.on.aws` |
+| Interview Token Server | AWS Lambda (container image from ECR) | AWS Lambda | Hardcoded in frontend currently: `https://zoitk3usewy5dxxp7pmwsw3uwe0psigj.lambda-url.ap-south-1.on.aws` |
+| PRISM Engine Orchestrator | FastAPI container (ECR image `prism-engine`) | ECS/Fargate service | Frontend currently points to `http://3.7.255.161:9000` |
+| Interview Agent Worker | Long-running Python worker container (`prism-interview-agent`) | ECS Fargate Spot | Cluster `prism-interview-cluster`, service `prism-interview-agent-service` |
+| Realtime Interview Transport | Managed LiveKit Cloud | SaaS external | Example observed URL: `wss://prism-zotlydts.livekit.cloud` |
+| Primary Data | DynamoDB | AWS | `Users`, `UserDomainScores`, `PrismSessions`, `Domains`, etc. |
+
+### Observed ECS State During Latest Deploy Window
+
+- Interview Agent deploy completed and reached steady state (`running=1`).
+- Prism Engine deploy completed; ECS service events showed steady state with one running task.
+
+---
+
+## 25. How Production Flow Works End-to-End
+
+1. Browser loads PRISM UI.
+2. User authenticates via Cognito Hosted UI and is redirected to callback.
+3. Standard dashboard APIs go through API Gateway → Lambda services → DynamoDB.
+4. Assessment start calls PRISM Engine `/api/session/start` with canonical `domain_id`.
+5. PRISM Engine creates/updates session state in `PrismSessions`.
+6. Resume stage submits file to PRISM Engine, which orchestrates scoring and stage state.
+7. AI interview UI gets interview token from interview-token Lambda Function URL and joins LiveKit.
+8. ECS interview-agent worker handles live interview logic and evaluation.
+9. Final score is calculated by PRISM Engine and fetched via `/api/score/result/{session_id}`.
+10. Frontend sends final score + breakdowns to Lambda save endpoint, which writes `UserDomainScores`.
+
+---
+
+## 26. Dev → Production Cutover Checklist
+
+### Frontend Env + Auth
+
+1. Set production frontend origin and callback:
+   - Update `VITE_REDIRECT_URI` in `prism-ui/.env`.
+   - Update Cognito App Client callback/logout URLs to the same production URLs.
+2. Confirm API endpoints in frontend env:
+   - `VITE_API_BASE_URL`
+   - `VITE_RESUME_ANALYSER_API_URL`
+   - `VITE_PRISM_ENGINE_URL`
+3. Refactor `src/api/interview.ts` to env-driven base URL (recommended) or manually update hardcoded `INTERVIEW_BASE` each deploy.
+
+### Engine + CORS + Networking
+
+4. Set `CORS_ALLOWED_ORIGINS` in PRISM Engine task env to include production frontend domain(s).
+5. Ensure Engine security group/network allows required ingress to port `9000` from the intended path (ALB preferred).
+6. Prefer stable DNS + TLS in front of PRISM Engine (ALB + Route53 + ACM) instead of raw public IP.
+7. Patch engine `/health` dependency check to use `${INTERVIEW_TOKEN_URL}/health` (or expose `/status` on token service).
+
+### ECS/Lambda Runtime
+
+8. Verify ECS services desired/running counts before go-live:
+   - `prism-interview-agent-service` running
+   - PRISM Engine service running
+9. Confirm Lambda env vars are present:
+   - Resume analyzer: `GROQ_API_KEY`
+   - Interview token: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME`
+10. Keep interview-agent `POSTGRES_DSN`, Groq, Deepgram, and avatar env vars valid and rotated.
+
+### Data + Validation
+
+11. Clean legacy malformed domain rows in `UserDomainScores` (Phase 36 cleanup).
+12. Run smoke tests:
+   - Login + role routing
+   - `/public/config`
+   - Resume upload + analysis
+   - Assessment session start
+   - Full assessment completion → score persisted
+   - AI interview token + room join
+13. Verify dashboards:
+   - Tab-switch opens from top (Student/HOD/Admin)
+   - Resume-stage fullscreen prompt shows guidance-only modal
+   - Normal proctoring warnings/disqualification still function in proctored stages
+
+### Release Hygiene
+
+14. Build frontend (`npm run build`) and deploy static output to production host.
+15. Capture deployed endpoint versions in this document each release to keep continuation context accurate.
+
+---
+
+## 27. Pre-Deployment Local Runtime Audit (Apr 22, 2026)
+
+Before finalizing deployment strategy, local runtime status was checked.
+
+### Findings
+
+1. Only the UI dev server was running locally:
+   - `prism-ui` Vite on `localhost:5173` (Node process)
+2. No PRISM backend services were running locally:
+   - No listeners on `8000` (resume analyzer local dev)
+   - No listeners on `7880` (interview token local dev)
+   - No listeners on `9000` (prism engine local dev)
+3. Docker daemon was not running at check time, so no local Dockerized PRISM services were active.
+4. Remaining listeners belonged to normal OS/background apps (Windows services, Adobe sync, OneDrive, editor helpers), not PRISM backend processes.
+
+### Deployment Implication
+
+Local machine state is clean except for the UI process. There is no active local backend that could mask production endpoint behavior during deployment validation.
