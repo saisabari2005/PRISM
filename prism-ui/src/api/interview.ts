@@ -3,7 +3,7 @@
  * Calls the AWS Lambda Token Server (prism-interview-token)
  */
 
-export const INTERVIEW_BASE = 'https://zoitk3usewy5dxxp7pmwsw3uwe0psigj.lambda-url.ap-south-1.on.aws';
+export const INTERVIEW_BASE = import.meta.env.VITE_INTERVIEW_API_URL || 'https://zoitk3usewy5dxxp7pmwsw3uwe0psigj.lambda-url.ap-south-1.on.aws';
 
 export interface InterviewTokenResponse {
     token: string;

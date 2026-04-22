@@ -9,6 +9,7 @@ const ANALYSER_BASE = import.meta.env.VITE_RESUME_ANALYSER_API_URL || 'http://lo
 export interface AnalyzeRequest {
     resume_text: string;
     job_description?: string | null;
+    target_domain?: string;     // Added for PRISM assessment context
 }
 
 // ── Response types ─────────────────────────────────────────
@@ -92,6 +93,7 @@ export interface AnalysisResult {
     learning_path: LearningPathItem[];
     summary?: DetailedSummary;
     summary_text?: string;
+    raw_text?: string;
 }
 
 export interface UploadResponse {

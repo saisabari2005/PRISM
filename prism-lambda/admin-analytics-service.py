@@ -10,7 +10,7 @@ Routes:
 import json
 import boto3  # type: ignore
 from decimal import Decimal
-from boto3.dynamodb.conditions import Key  # type: ignore
+from boto3.dynamodb.conditions import Key, Attr  # type: ignore
 
 dynamodb = boto3.resource("dynamodb", region_name="ap-south-1")
 domain_scores_table = dynamodb.Table("UserDomainScores")
@@ -117,6 +117,84 @@ def lambda_handler(event, context):
             # Default to 5000 for admins to show all users, 200 for others
             default_limit = 5000 if is_admin else 200
             result_limit = int(limit_str) if limit_str else default_limit
+
+        # ── New Route: Student PRISM Assessment History ───────────────────
+        is_prism_sessions_route = "/student-prism-sessions" in path or "/hod/student-prism-sessions" in path
+        if is_prism_sessions_route:
+            target_roll_no = query_params.get("roll_no", "").strip()
+            if not target_roll_no:
+                return build_response(400, {"message": "Missing roll_no parameter"})
+
+            # If HOD, verify department match
+            if is_hod_route:
+                # We already have realm_dept_filter from the HOD block above
+                # Fetch student profile to check their department
+                users_table = dynamodb.Table("Users")
+                # Need to find user by roll_no. Assuming roll_no is reg_no in Users table or we use a GSI.
+                # Actually, in this system reg_no is often used. 
+                # Let's query Users table by reg_no (assuming there's a GSI) or search.
+                # Standard practice in this codebase seems to be user_id, but let's check.
+                
+                # Check if target belongs to HOD's department
+                student_res = users_table.scan(
+                    FilterExpression=Attr("reg_no").eq(target_roll_no)
+                )
+                student_items = student_res.get("Items", [])
+                if not student_items:
+                    return build_response(404, {"message": "Student not found"})
+                
+                if student_items[0].get("department_id") != realm_dept_filter:
+                    return build_response(403, {"message": "You can only view students from your own department"})
+
+            # Query PrismSessions table using the new GSI: roll_no-completed_at-index
+            try:
+                sessions_table = dynamodb.Table("PrismSessions")
+                session_res = sessions_table.query(
+                    IndexName="roll_no-completed_at-index",
+                    KeyConditionExpression=Key("roll_no").eq(target_roll_no),
+                    ScanIndexForward=False  # Newest first
+                )
+            except Exception as e:
+                return build_response(500, {"message": f"DynamoDB Query Error: {str(e)}. Please check if 'PrismSessions' table and 'roll_no-completed_at-index' GSI exist."})
+            
+            completed_sessions = [
+                s for s in session_res.get("Items", []) 
+                if s.get("stage") == "complete"
+            ]
+
+            # Generate Presigned URLs for resumes and format scores
+            s3_client = boto3.client("s3", region_name="ap-south-1")
+            resume_bucket = "prism-engine-resumes" # Hardcoded as per plan or use env
+            
+            final_sessions = []
+            for sess in completed_sessions:
+                s3_key = sess.get("resume_s3_key")
+                presigned_url = None
+                if s3_key:
+                    try:
+                        presigned_url = s3_client.generate_presigned_url(
+                            'get_object',
+                            Params={'Bucket': resume_bucket, 'Key': s3_key},
+                            ExpiresIn=900 # 15 minutes
+                        )
+                    except Exception as e:
+                        print(f"Error generating presigned URL: {e}")
+
+                final_sessions.append({
+                    "session_id": sess.get("session_id"),
+                    "domain": sess.get("domain"),
+                    "completed_at": sess.get("completed_at"),
+                    "prism_score": sess.get("prism_score"),
+                    "grade": sess.get("grade"),
+                    "resume_score": sess.get("resume_score"),
+                    "aptitude_score": sess.get("aptitude_score"),
+                    "technical_score": sess.get("technical_score"),
+                    "interview_score": sess.get("interview_score"),
+                    "report": sess.get("report"),
+                    "resume_url": presigned_url
+                })
+
+            return build_response(200, decimal_to_float(final_sessions))
 
         # ── Get all known domains ────────────────────────────────────────
         try:

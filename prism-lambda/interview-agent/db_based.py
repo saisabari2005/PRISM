@@ -8,8 +8,8 @@ FIXES APPLIED (2026-02-25)
 --------------------------
   ✅ FIX 1  — Read job_title, resume_text, candidate, interviewer from ctx.job.metadata
                (dispatched by token_server.py).  Falls back to env vars for local dev.
-  ✅ FIX 2  — Generate 5 interview questions with Groq LLM from job_title + resume_text
-               at session start. Fallback: generic questions when Groq fails.
+    ✅ FIX 2  — Generate interview questions with Groq LLM from job_title + resume_text
+                             at session start.
   ✅ FIX 3  — ROOT CAUSE FIX: LiveKit Agents 1.x hook is on_user_TURN_COMPLETED
                (not on_user_speech_committed). Signature:
                  on_user_turn_completed(self, turn_ctx, new_message) -> None
@@ -26,6 +26,7 @@ FIXES APPLIED (2026-02-25)
 from __future__ import annotations  # type: ignore # pyre-ignore
 
 import asyncio  # type: ignore # pyre-ignore
+import hashlib  # type: ignore # pyre-ignore
 import json  # type: ignore # pyre-ignore
 import logging  # type: ignore # pyre-ignore
 import math  # type: ignore # pyre-ignore
@@ -37,7 +38,7 @@ import uuid  # type: ignore # pyre-ignore
 from dataclasses import dataclass, field  # type: ignore # pyre-ignore
 from datetime import datetime, timezone  # type: ignore # pyre-ignore
 from pathlib import Path  # type: ignore # pyre-ignore
-from typing import Optional  # type: ignore # pyre-ignore
+from typing import Optional, Any  # type: ignore # pyre-ignore
 
 import groq as groq_sdk          # BUG-8/9 FIX: top-level import, never shadowed  # type: ignore # pyre-ignore
 
@@ -94,7 +95,23 @@ _DEFAULT_COMPANY     = os.getenv("COMPANY_NAME",     "the company")
 _DEFAULT_INTERVIEWER = os.getenv("INTERVIEWER_NAME", "Lakshmi")
 
 POSTGRES_DSN = os.getenv("POSTGRES_DSN")
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip().strip('"').strip("'")
+
+if GROQ_API_KEY:
+    try:
+        _groq_fp = hashlib.sha256(GROQ_API_KEY.encode("utf-8")).hexdigest()[:8]
+        logger.info(
+            f"[BOOT] GROQ_API_KEY loaded len={len(GROQ_API_KEY)} fp={_groq_fp}"
+        )
+    except Exception:
+        logger.info(f"[BOOT] GROQ_API_KEY loaded len={len(GROQ_API_KEY)}")
+else:
+    logger.warning("[BOOT] GROQ_API_KEY is empty")
+
+GROQ_MAX_RETRIES = int(os.getenv("GROQ_MAX_RETRIES", "3"))
+GROQ_RETRY_BASE_S = float(os.getenv("GROQ_RETRY_BASE_S", "1.5"))
+GROQ_REQUEST_TIMEOUT_S = float(os.getenv("GROQ_REQUEST_TIMEOUT_S", "30"))
+GROQ_MAX_RETRY_AFTER_S = float(os.getenv("GROQ_MAX_RETRY_AFTER_S", "15"))
 
 AUDIO_DIR         = Path("/tmp/audio")
 OUTPUT_DIR        = Path("/tmp/output")   # all JSON/MD reports land here
@@ -134,26 +151,480 @@ HIRE_LABELS = {
 }
 
 def get_hire_label(difficulty: str, score: float) -> str:
-    """Map a score to a difficulty-appropriate label."""
+    """Map a score (0-1000) to a difficulty-appropriate label."""
     labels = HIRE_LABELS.get(difficulty, HIRE_LABELS["intermediate"])
-    if score < 4.0: return labels[0]
-    if score < 6.5: return labels[1]
-    if score < 8.5: return labels[2]
+    if score < 400: return labels[0]
+    if score < 650: return labels[1]
+    if score < 850: return labels[2]
     return labels[3]
 
-# ── Generic fallback questions (expanded to 10 for longer durations) ──────────
-_FALLBACK_QUESTIONS = [
-    "Can you start by telling me a bit about yourself and your technical background?",
-    "What is a recent project you are proud of, and what was your specific role in it?",
-    "How do you handle a situation where you strongly disagree with a technical decision your team made?",
-    "What does good code quality mean to you, and how do you ensure it in practice?",
-    "Where do you see yourself growing technically in the next two years?",
-    "Tell me about a time you had to learn a complex new technology quickly. How did you approach it?",
-    "How do you prioritize your tasks when you have multiple tight deadlines?",
-    "What is your approach to debugging a difficult issue in a production environment?",
-    "Can you describe a situation where you had to explain a technical concept to a non-technical stakeholder?",
-    "What motivates you to perform your best at work, and how do you contribute to a positive team culture?"
-]
+_QGEN_JSON_KEYS = {
+    "questions",
+    "question_list",
+    "interview_questions",
+    "generated_questions",
+    "items",
+}
+
+_QGEN_STOPWORDS = {
+    "about", "above", "after", "again", "against", "all", "also", "am", "an", "and",
+    "any", "are", "as", "at", "be", "because", "been", "before", "being", "below",
+    "between", "both", "but", "by", "can", "could", "did", "do", "does", "doing",
+    "during", "each", "few", "for", "from", "further", "had", "has", "have", "having",
+    "he", "her", "here", "hers", "herself", "him", "himself", "his", "how", "i", "if",
+    "in", "into", "is", "it", "its", "itself", "just", "me", "more", "most", "my",
+    "myself", "no", "nor", "not", "of", "off", "on", "once", "only", "or", "other",
+    "our", "ours", "ourselves", "out", "over", "own", "same", "she", "should", "so",
+    "some", "such", "than", "that", "the", "their", "theirs", "them", "themselves",
+    "then", "there", "these", "they", "this", "those", "through", "to", "too", "under",
+    "until", "up", "very", "was", "we", "were", "what", "when", "where", "which",
+    "while", "who", "whom", "why", "will", "with", "you", "your", "yours", "yourself",
+    "yourselves",
+}
+
+
+def _normalize_duration_type(duration_type: str) -> str:
+    value = (duration_type or "").strip().lower()
+    if value in QUESTION_COUNT:
+        return value
+    return "10min"
+
+
+def _normalize_difficulty_level(difficulty: str) -> str:
+    value = (difficulty or "").strip().lower()
+    if value in ("beginner", "intermediate", "advanced"):
+        return value
+    return "intermediate"
+
+
+def _normalize_question_text(value: Any) -> str:
+    text = str(value or "").strip()
+    text = re.sub(r"^[\-\*\s]*\d+[\)\.]\s*", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return ""
+    if not text.endswith("?"):
+        text = text.rstrip(".! ") + "?"
+    return text
+
+
+def _merge_unique_questions(existing: list[str], incoming: list[Any], limit: int) -> None:
+    seen = {q.lower().strip() for q in existing}
+    for raw in incoming:
+        q = _normalize_question_text(raw)
+        if not q:
+            continue
+        key = q.lower().strip()
+        if key in seen:
+            continue
+        seen.add(key)
+        existing.append(q)
+        if len(existing) >= limit:
+            return
+
+
+def _extract_questions_from_payload(payload: Any) -> list[str]:
+    questions: list[str] = []
+    queue: list[Any] = [payload]
+
+    while queue and len(questions) < 50:
+        current = queue.pop(0)
+
+        if isinstance(current, list):
+            _merge_unique_questions(questions, current, 50)
+            continue
+
+        if isinstance(current, str):
+            if "\n" in current:
+                lines = [line.strip() for line in current.splitlines() if line.strip()]
+                _merge_unique_questions(questions, lines, 50)
+            else:
+                _merge_unique_questions(questions, [current], 50)
+            continue
+
+        if not isinstance(current, dict):
+            continue
+
+        qdict_items: list[tuple[str, Any]] = []
+        for key, value in current.items():
+            k = str(key).strip().lower()
+            if k in _QGEN_JSON_KEYS:
+                if isinstance(value, list):
+                    _merge_unique_questions(questions, value, 50)
+                elif isinstance(value, str):
+                    _merge_unique_questions(questions, [value], 50)
+                elif isinstance(value, dict):
+                    queue.append(value)
+            elif k in ("data", "result", "output", "payload") and isinstance(value, (dict, list, str)):
+                queue.append(value)
+            elif re.fullmatch(r"(?:q|question)_?\d+", k):
+                qdict_items.append((k, value))
+
+        if qdict_items:
+            qdict_items.sort(key=lambda item: item[0])
+            _merge_unique_questions(questions, [v for _, v in qdict_items], 50)
+
+    return questions
+
+
+def _extract_resume_keywords(job_title: str, resume_text: str, max_terms: int) -> list[str]:
+    source = f"{job_title} {resume_text}".lower()
+    tokens = re.findall(r"[a-z][a-z0-9_+.#-]{2,}", source)
+    counts: dict[str, int] = {}
+    for token in tokens:
+        clean = token.strip(".-")
+        if not clean or clean in _QGEN_STOPWORDS:
+            continue
+        if clean.isdigit():
+            continue
+        counts[clean] = counts.get(clean, 0) + 1
+
+    if not counts:
+        role_tokens = [t for t in re.split(r"\W+", job_title.lower()) if len(t) >= 3]
+        return role_tokens[:max_terms]
+
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], len(item[0]), item[0]))
+    return [token.replace("_", " ") for token, _ in ranked[:max_terms]]
+
+
+def _build_adaptive_local_questions(
+    *,
+    job_title: str,
+    resume_text: str,
+    difficulty: str,
+    question_count: int,
+) -> list[str]:
+    role = (job_title or _DEFAULT_ROLE).strip()
+    diff = _normalize_difficulty_level(difficulty)
+    terms = _extract_resume_keywords(role, resume_text, max_terms=max(question_count * 3, 15))
+    if not terms:
+        terms = ["problem solving", "debugging", "testing", "system design", "communication"]
+
+    rng = random.Random(f"{role}|{diff}|{len(resume_text)}|{time.time_ns()}")
+    rng.shuffle(terms)
+
+    templates_by_diff = {
+        "beginner": [
+            "What is {topic}, and where is it commonly used in {role} work?",
+            "Can you explain the basics of {topic} to someone new to {role}?",
+            "What first steps would you take to learn {topic} for a {role} role?",
+            "How would you check whether your understanding of {topic} is correct?",
+            "What simple example best demonstrates {topic} in practice?",
+            "Which mistakes do beginners make with {topic}, and how would you avoid them?",
+        ],
+        "intermediate": [
+            "In a real {role} project, how would you apply {topic} to solve a practical issue?",
+            "Describe a debugging workflow you would use when {topic} fails in production.",
+            "How would you balance speed and quality when implementing {topic}?",
+            "What trade-offs do you evaluate before choosing an approach for {topic}?",
+            "How would you validate and test a solution built around {topic}?",
+            "How would you explain your {topic} decisions to a cross-functional team?",
+        ],
+        "advanced": [
+            "For a large-scale {role} system, what architecture decisions matter most for {topic}?",
+            "What are the key trade-offs between reliability, cost, and latency for {topic}?",
+            "How would you design observability and incident response around {topic}?",
+            "What failure modes do you expect with {topic}, and how would you mitigate them?",
+            "How would you review and challenge an existing implementation of {topic}?",
+            "What long-term scaling constraints should be anticipated when using {topic}?",
+        ],
+    }
+
+    templates = templates_by_diff[diff]
+    generated: list[str] = []
+    max_iterations = max(question_count * 10, 30)
+    for idx in range(max_iterations):
+        if len(generated) >= question_count:
+            break
+        term = terms[idx % len(terms)]
+        template = templates[idx % len(templates)]
+        candidate = _normalize_question_text(template.format(topic=term, role=role))
+        _merge_unique_questions(generated, [candidate], question_count)
+
+    while len(generated) < question_count:
+        next_idx = len(generated) + 1
+        generic = _normalize_question_text(
+            f"Can you walk through a recent {role} problem you solved, including your approach and lessons learned (part {next_idx})?"
+        )
+        _merge_unique_questions(generated, [generic], question_count)
+
+    return generated[:question_count]
+
+
+def _extract_json_object(raw_text: str) -> dict:
+    """Best-effort JSON object extraction from LLM output."""
+    txt = (raw_text or "").strip()
+    if not txt:
+        raise ValueError("Empty model response")
+
+    # Fast path: pure JSON object
+    try:
+        parsed = json.loads(txt)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+
+    # If wrapped in markdown/code fences, pull object content
+    if "```" in txt:
+        parts = txt.split("```")
+        for chunk in parts:
+            chunk = chunk.strip()
+            if chunk.startswith("json"):
+                chunk = chunk[4:].strip()
+            if chunk.startswith("{") and chunk.endswith("}"):
+                try:
+                    parsed = json.loads(chunk)
+                    if isinstance(parsed, dict):
+                        return parsed
+                except Exception:
+                    pass
+
+    # Last resort: take largest {...} block
+    match = re.search(r"\{[\s\S]*\}", txt)
+    if not match:
+        raise ValueError("No JSON object found in model response")
+
+    parsed = json.loads(match.group(0))
+    if not isinstance(parsed, dict):
+        raise ValueError("Extracted JSON is not an object")
+    return parsed
+
+
+def _extract_status_code(exc: Exception) -> Optional[int]:
+    """Best-effort HTTP status extraction from Groq SDK exceptions."""
+    for attr in ("status_code", "status"):
+        val = getattr(exc, attr, None)
+        if isinstance(val, int):
+            return val
+        if isinstance(val, str) and val.isdigit() and len(val) == 3:
+            try:
+                return int(val)
+            except Exception:
+                pass
+
+    response = getattr(exc, "response", None)
+    if response is not None:
+        for attr in ("status_code", "status"):
+            val = getattr(response, attr, None)
+            if isinstance(val, int):
+                return val
+            if isinstance(val, str) and val.isdigit() and len(val) == 3:
+                try:
+                    return int(val)
+                except Exception:
+                    pass
+
+    msg = str(exc)
+    match = re.search(r"\b(?:status|code)\D*(\d{3})\b", msg, re.IGNORECASE)
+    if not match:
+        # Fallback for SDK strings that include a bare HTTP code.
+        match = re.search(r"\b([1-5]\d{2})\b", msg)
+    if match:
+        try:
+            return int(match.group(1))
+        except Exception:
+            return None
+    return None
+
+
+def _is_auth_error(exc: Exception, status_code: Optional[int]) -> bool:
+    """Return True for non-retryable auth/config problems."""
+    if status_code in (401, 403):
+        return True
+
+    msg = str(exc).lower()
+    auth_markers = (
+        "invalid_api_key",
+        "invalid api key",
+        "incorrect api key",
+        "authentication",
+        "unauthorized",
+        "forbidden",
+        "permission denied",
+    )
+    return any(marker in msg for marker in auth_markers)
+
+
+def _extract_retry_after_seconds(exc: Exception) -> Optional[float]:
+    """Read retry-after header (or message hint) when present."""
+    header_sources: list[Any] = []
+
+    direct_headers = getattr(exc, "headers", None)
+    if direct_headers is not None:
+        header_sources.append(direct_headers)
+
+    response = getattr(exc, "response", None)
+    if response is not None:
+        response_headers = getattr(response, "headers", None)
+        if response_headers is not None:
+            header_sources.append(response_headers)
+
+    for headers in header_sources:
+        if not hasattr(headers, "get"):
+            continue
+        retry_after = headers.get("retry-after") or headers.get("Retry-After")
+        if retry_after is None:
+            continue
+        try:
+            return float(retry_after)
+        except Exception:
+            pass
+
+    msg = str(exc)
+    match = re.search(r"retry[-_\s]?after\D*([0-9]+(?:\.[0-9]+)?)", msg, re.IGNORECASE)
+    if match:
+        try:
+            return float(match.group(1))
+        except Exception:
+            return None
+    return None
+
+
+def _repair_json_wrapper_once(raw_text: str) -> Optional[str]:
+    """Single repair pass for malformed wrapper text around a JSON object."""
+    txt = (raw_text or "").strip()
+    if not txt:
+        return None
+
+    if "```" in txt:
+        chunks = [chunk.strip() for chunk in txt.split("```") if chunk.strip()]
+        json_like = [c[4:].strip() if c.startswith("json") else c for c in chunks]
+        json_like = [c for c in json_like if "{" in c]
+        if json_like:
+            txt = max(json_like, key=len)
+
+    first_obj = txt.find("{")
+    if first_obj < 0:
+        return None
+
+    candidate = txt[first_obj:]
+    last_obj = candidate.rfind("}")
+    if last_obj >= 0:
+        candidate = candidate[: last_obj + 1]
+
+    open_sq = candidate.count("[")
+    close_sq = candidate.count("]")
+    if close_sq < open_sq:
+        candidate += "]" * (open_sq - close_sq)
+
+    open_curly = candidate.count("{")
+    close_curly = candidate.count("}")
+    if close_curly < open_curly:
+        candidate += "}" * (open_curly - close_curly)
+
+    candidate = candidate.strip()
+    if not candidate or candidate == txt:
+        return None
+    return candidate
+
+
+def _is_retryable_status(status_code: Optional[int]) -> bool:
+    if status_code is None:
+        return True
+    if status_code == 429:
+        return True
+    return status_code in (408, 425, 500, 502, 503, 504)
+
+
+async def _groq_json_completion(
+    *,
+    model: str,
+    messages: list[dict[str, str]],
+    max_tokens: int,
+    temperature: float,
+    context_tag: str,
+) -> dict:
+    """Groq completion with retries and robust JSON extraction."""
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is not configured")
+
+    last_error: Exception | None = None
+    client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
+    started_at = time.monotonic()
+
+    for attempt in range(1, GROQ_MAX_RETRIES + 1):
+        attempt_started = time.monotonic()
+        try:
+            resp = await asyncio.wait_for(
+                client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    response_format={"type": "json_object"},
+                ),
+                timeout=GROQ_REQUEST_TIMEOUT_S,
+            )
+            raw = (resp.choices[0].message.content or "").strip()
+
+            try:
+                return _extract_json_object(raw)
+            except Exception as decode_exc:
+                repaired = _repair_json_wrapper_once(raw)
+                if repaired is None:
+                    raise RuntimeError(f"decode.parse_failed: {decode_exc}") from decode_exc
+
+                logger.warning(
+                    f"[{context_tag}] decode.parse_failed on attempt {attempt}; "
+                    "running single JSON wrapper repair pass"
+                )
+                try:
+                    parsed = _extract_json_object(repaired)
+                    logger.info(
+                        f"[{context_tag}] decode.repair_pass succeeded on attempt {attempt}"
+                    )
+                    return parsed
+                except Exception as repair_exc:
+                    raise RuntimeError(f"decode.repair_failed: {repair_exc}") from repair_exc
+        except asyncio.TimeoutError as exc:
+            last_error = RuntimeError(
+                f"request.timeout after {GROQ_REQUEST_TIMEOUT_S:.1f}s"
+            )
+            elapsed_ms = int((time.monotonic() - attempt_started) * 1000)
+            logger.warning(
+                f"[{context_tag}] Groq attempt {attempt}/{GROQ_MAX_RETRIES} failed "
+                f"stage=request status=timeout elapsed_ms={elapsed_ms}: {last_error}"
+            )
+            if attempt < GROQ_MAX_RETRIES:
+                delay = min(8.0, GROQ_RETRY_BASE_S * (1.8 ** (attempt - 1)))
+                await asyncio.sleep(delay)
+                continue
+            break
+        except Exception as exc:
+            last_error = exc
+            status_code = _extract_status_code(exc)
+            elapsed_ms = int((time.monotonic() - attempt_started) * 1000)
+            stage = "decode" if "decode." in str(exc) else "request"
+            is_auth = _is_auth_error(exc, status_code)
+            logger.warning(
+                f"[{context_tag}] Groq attempt {attempt}/{GROQ_MAX_RETRIES} failed "
+                f"stage={stage} status={status_code if status_code is not None else 'unknown'} "
+                f"elapsed_ms={elapsed_ms}: {exc}"
+            )
+
+            if is_auth:
+                raise RuntimeError(
+                    f"[{context_tag}] Groq authentication failed. "
+                    "Check interview-agent GROQ_API_KEY env value in ECS task definition/service."
+                ) from exc
+
+            can_retry = attempt < GROQ_MAX_RETRIES and _is_retryable_status(status_code)
+            if can_retry:
+                retry_after = _extract_retry_after_seconds(exc) if status_code == 429 else None
+                if retry_after is not None:
+                    delay = min(GROQ_MAX_RETRY_AFTER_S, max(0.0, retry_after))
+                else:
+                    delay = min(8.0, GROQ_RETRY_BASE_S * (1.8 ** (attempt - 1)))
+                await asyncio.sleep(delay)
+                continue
+            break
+
+    total_ms = int((time.monotonic() - started_at) * 1000)
+    raise RuntimeError(
+        f"[{context_tag}] Groq failed after {GROQ_MAX_RETRIES} attempts "
+        f"(elapsed_ms={total_ms}): {last_error}"
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -164,21 +635,9 @@ async def generate_questions(job_title: str, resume_text: str, difficulty: str, 
     """
     Generate interview questions tailored to the job, resume, and difficulty level.
     """
-    question_count = QUESTION_COUNT.get(duration_type, 5)
-    
-    if not GROQ_API_KEY:
-        logger.warning("[QGEN] No GROQ_API_KEY — using fallback questions.")
-        # pyre-ignore[16]
-        return list(_FALLBACK_QUESTIONS)[:int(question_count)]  # type: ignore # pyre-ignore
-
-    # Question Flows (Followed strictly)
-    flows = {
-        "3min": "Q1: Brief professional background intro, Q2: Basic concept about the role, Q3: Simple technical scenario.",
-        "5min": "Q1: Professional intro, Q2: Fundamental role concept, Q3: Practical technical question, Q4: Simple situational scenario.",
-        "10min": "Q1: Background intro, Q2: Fundamental concept, Q3-Q5: Core technical depth, Q6-Q7: Applied situational scenarios, Q8: Project/experience discussion.",
-        "15min": "Q1: Background intro, Q2: Fundamental concept, Q3-Q6: Deep technical exploration, Q7-Q8: Complex scenario problems, Q9-Q10: Detailed project architecture discussion."
-    }
-    flow_instruction = flows.get(duration_type, "Mixed technical and behavioral questions")
+    duration_key = _normalize_duration_type(duration_type)
+    difficulty_key = _normalize_difficulty_level(difficulty)
+    question_count = QUESTION_COUNT.get(duration_key, QUESTION_COUNT["10min"])
 
     resume_section = (
         f"\nCandidate resume keywords/summary:\n{resume_text.strip()[:3000]}"  # type: ignore # pyre-ignore
@@ -203,7 +662,7 @@ async def generate_questions(job_title: str, resume_text: str, difficulty: str, 
             "- Focus on trade-offs, scaling, and high-level reasoning.\n"
             "- Expect depth and maturity."
         )
-    }[difficulty]
+    }[difficulty_key]
 
     # Build an example JSON array for the prompt to ensure parsing works
     json_example = '{"questions": ["Question 1?", "Question 2?", "Question 3?"]}'
@@ -211,8 +670,7 @@ async def generate_questions(job_title: str, resume_text: str, difficulty: str, 
     prompt = (
         f"You are a senior technical recruiter. Carefully analyze the {job_title} role and the provided resume keywords.\n"
         f"Generate exactly {question_count} interview questions.\n"
-        f"Target Session: {duration_type} | Target Difficulty: {difficulty.upper()}\n\n"
-        f"TOPICAL FLOW (MANDATORY):\n{flow_instruction}\n\n"
+        f"Target Session: {duration_key} | Target Difficulty: {difficulty_key.upper()}\n\n"
         f"DIFFICULTY CONTROLS:\n{difficulty_rules}\n\n"
         f"CANDIDATE CONTEXT:\n{resume_section}\n\n"
         "STRICT REQUIREMENTS:\n"
@@ -224,29 +682,47 @@ async def generate_questions(job_title: str, resume_text: str, difficulty: str, 
         "- No markdown, no pre-text, no post-text."
     )
 
-    try:
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
-        resp   = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=1000,
-            temperature=0.6,
-            response_format={"type": "json_object"},
-        )
-        raw  = resp.choices[0].message.content.strip()
-        data = json.loads(raw)
-        qs   = [str(q).strip() for q in data.get("questions", []) if str(q).strip()]
-        
-        # Validation: ensure we have enough questions
-        if len(qs) >= (question_count // 2 + 1):
-            logger.info(f"[QGEN] Generated {len(qs)} questions for '{job_title}' ({duration_type}/{difficulty})")
-            return qs[:question_count]  # type: ignore # pyre-ignore
-        logger.warning(f"[QGEN] Only {len(qs)} questions returned for {question_count} requested — using fallback.")
-    except Exception as exc:
-        logger.error(f"[QGEN] Failed: {exc} — using fallback questions.")
+    generated_questions: list[str] = []
 
-    # pyre-ignore[16]
-    return list(_FALLBACK_QUESTIONS)[:int(question_count)]  # type: ignore # pyre-ignore
+    if not GROQ_API_KEY:
+        logger.error("[QGEN] GROQ_API_KEY missing. Cannot generate questions.")
+        return []
+
+    try:
+        initial_payload = await _groq_json_completion(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {
+                    "role": "system",
+                    "content": "Return only a strict JSON object with the key 'questions' as an array of interview questions.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=2048,
+            temperature=0.55,
+            context_tag="QGEN",
+        )
+        _merge_unique_questions(
+            generated_questions,
+            _extract_questions_from_payload(initial_payload),
+            question_count,
+        )
+    except Exception as exc:
+        logger.error(f"[QGEN] Groq generation failed: {exc}")
+        return []
+
+    if len(generated_questions) < question_count:
+        logger.warning(
+            f"[QGEN] Groq returned fewer questions than requested: "
+            f"{len(generated_questions)}/{question_count}."
+        )
+
+    final_questions = generated_questions[:question_count]
+    logger.info(
+        f"[QGEN] Generated {len(final_questions)} questions for '{job_title}' "
+        f"({duration_key}/{difficulty_key})"
+    )
+    return final_questions
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -694,9 +1170,27 @@ _EXPERIENCE_WEIGHTS["default"] = _EXPERIENCE_WEIGHTS["Mid"]
 def _weighted_score(skill_scores: list[float], experience_level: str) -> float:
     """Compute weighted final score (0-10) from 5 skill scores using experience weights."""
     weights = _EXPERIENCE_WEIGHTS.get(experience_level, _EXPERIENCE_WEIGHTS["default"])
-    scores  = (skill_scores + [5.0] * 5)[:5]   # pad to 5 in case of missing  # type: ignore # pyre-ignore
+    # #5.9: pad missing skills with 1.0 (minimal observed) instead of 5.0 to avoid inflating partial sessions
+    scores  = (skill_scores + [1.0] * 5)[:5]   # pad to 5 in case of missing  # type: ignore # pyre-ignore
     raw = sum(s * w for s, w in zip(scores, weights)) / sum(weights)
     return round(raw, 1)  # type: ignore # pyre-ignore
+
+
+def _heuristic_answer_score(text: str, word_count: int) -> int:
+    """Fallback 1-5 score when LLM scoring is unavailable."""
+    cleaned = (text or "").strip().lower()
+    if not cleaned or cleaned in ("(no answer)", "skip", "don't know", "dont know"):
+        return 1
+
+    if word_count >= 60:
+        return 5
+    if word_count >= 35:
+        return 4
+    if word_count >= 18:
+        return 3
+    if word_count >= 8:
+        return 2
+    return 1
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -727,37 +1221,33 @@ async def _run_scoring(state: SessionState) -> list[dict]:
 
     scored_dicts: list[dict] = []
     try:
-        # BUG-8 FIX: use top-level groq_sdk
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)
-        resp   = await client.chat.completions.create(
+        data = await _groq_json_completion(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=800,
+            max_tokens=2048,
             temperature=0,
-            response_format={"type": "json_object"},
+            context_tag="SCORE",
         )
-        raw   = resp.choices[0].message.content.strip()
-        data  = json.loads(raw)
+
         items = data.get("scores", [])
+        if not isinstance(items, list) or len(items) == 0:
+            raise ValueError("schema.scores_array_missing")
 
         for i, record in enumerate(state.answers):
             entry = items[i] if i < len(items) else {}
-            record.score        = max(1, min(5, int(entry.get("score", 3))))
-            record.score_reason = str(entry.get("reason", ""))
-            record.depth        = str(entry.get("depth", "adequate"))
+            if not isinstance(entry, dict):
+                entry = {}
+            record.score = max(1, min(5, int(entry.get("score", 3))))
+            record.score_reason = str(entry.get("reason", "")).strip() or "Scored by LLM"
+            depth_value = str(entry.get("depth", "adequate")).strip().lower()
+            record.depth = depth_value if depth_value in ("shallow", "adequate", "deep") else "adequate"
             await db_update_score(state, record)
             scored_dicts.append(_rec_dict(record))
 
         logger.info(f"[SCORE] Done — {len(scored_dicts)} scored.")
-
     except Exception as exc:
-        logger.error(f"[SCORE] Pipeline failed: {exc}")
-        for record in state.answers:
-            record.score = 0
-            record.score_reason = f"Scoring error: {exc}"
-            record.depth = "unknown"
-            await db_update_score(state, record)
-            scored_dicts.append(_rec_dict(record))
+        logger.error(f"[SCORE] Hard failure (no fallback): {exc}")
+        raise
 
     return scored_dicts
 
@@ -797,8 +1287,9 @@ def _save_report(state: SessionState, scored: list[dict]) -> tuple[str, str, flo
     normalised_avg = raw_avg * math.sqrt(coverage_ratio)
 
     # ── Fix 3: Evaluation gating ────────────────────────────────────────────
-    MIN_ANSWERS_FOR_VERDICT = 2
-    MIN_COVERAGE_FOR_VERDICT = 0.30   # 30 %
+    # User Request: Lower gate to 1 answer to allow partial scoring
+    MIN_ANSWERS_FOR_VERDICT = 1
+    MIN_COVERAGE_FOR_VERDICT = 0.10   # 10 % (allows 1/8 questions)
     enough_data = (
         num_ans >= MIN_ANSWERS_FOR_VERDICT
         and coverage_ratio >= MIN_COVERAGE_FOR_VERDICT
@@ -883,11 +1374,13 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
     """
     Generate the rich evaluation JSON (the format shown in the UI evaluation card).
     Uses llama-3.3-70b-versatile via Groq for free scoring.
-    Returns {} on failure — the browser handles missing evaluation gracefully.
+    Generates a structured evaluation payload.
     """
-    if not GROQ_API_KEY or not state.answers:
-        logger.warning("[EVAL] Skipping full evaluation (no GROQ_API_KEY or no answers).")
-        return {}
+    if not state.answers:
+        raise RuntimeError("[EVAL] No answers present for evaluation")
+
+    if not GROQ_API_KEY:
+        raise RuntimeError("[EVAL] GROQ_API_KEY missing")
 
     qa_block = "\n\n".join(
         f"Q{i+1}: {r.question}\nA{i+1}: {r.asr_text}"
@@ -907,7 +1400,8 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
     coverage_pct   = f"{coverage_ratio * 100:.0f}%"
 
     # ── Fix 3: Evaluation gating ─────────────────────────────────────────────
-    enough_data = num_a >= 2 and coverage_ratio >= 0.30
+    # Thresholds relaxed to allow 1/8 question scoring
+    enough_data = num_a >= 1 and coverage_ratio >= 0.10
     gating_note = (
         ""
         if enough_data
@@ -941,7 +1435,7 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         )
     }[state.difficulty]
 
-    # PHASE 3: STEP 17 - Contextual hire labels
+    # PHASE 3: STEP 17 - Contextual hire labels 
     allowed_hire_labels = ", ".join(HIRE_LABELS[state.difficulty] + ["Undetermined"])
 
     # BUG-5 FIX: Build prompt with string concatenation to avoid f-string brace
@@ -971,12 +1465,12 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         f"total_questions (integer {num_q}), answered_questions (integer {num_a}), "
         f'coverage_percentage (string "{coverage_pct}"), '
         f'evaluation_timestamp (string "{now}")\n\n'
-        '"evaluation_status": string — use "ok" if enough data exists to judge, '
-        'or "insufficient_data" if fewer than 2 answers were given or coverage < 30%\n\n'
+        '"evaluation_status": string — use "ok" if coverage >= 50%, "partial" if coverage is between 10% and 50%, or "insufficient_data" if no answers were given.\n\n'
         '"overall_evaluation": object with keys: '
-        "final_score (number 0.0-10.0 — scale DOWN proportionally if coverage < 100%), "
-        "verdict (one of: Needs Improvement, Average, Good, Excellent, Undetermined — "
-        "use Undetermined if evaluation_status is insufficient_data), "
+        "final_score (number 0.0-10.0 — score quality and depth only from the transcript; "
+        "do not scale by question count because coverage penalty is applied later), "
+        "verdict (one of: Needs Improvement, Average, Good, Excellent, Partial, Undetermined — "
+        "use Partial if evaluation_status is partial, and Undetermined if insufficient_data), "
         f"hire_readiness (one of: {allowed_hire_labels}), "
         "confidence_level (one of: Low, Medium, High), "
         "communication_level (one of: Low, Medium, High), "
@@ -985,9 +1479,9 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         "Each value is: score (integer 1-10, use null if there is no evidence), "
         "notes (string with one sentence based only on what was said)\n\n"
         '"strengths": array of exactly 3 strings — specific strengths from the transcript '
-        '(write "Insufficient data" if not enough answers)\n\n'
+        '(write "Limited data" if partial, "Insufficient data" if not enough answers)\n\n'
         '"weaknesses": array of exactly 3 strings — specific weaknesses from the transcript '
-        '(write "Insufficient data" if not enough answers)\n\n'
+        '(write "Limited data" if partial, "Insufficient data" if not enough answers)\n\n'
         '"improvement_plan": object with keys: immediate_actions (array of 2 strings), '
         "short_term_goals (array of 2 strings), long_term_goals (array of 2 strings)\n\n"
         f'"learning_recommendations": object with keys: focus_topics (array of 3 strings '
@@ -998,26 +1492,32 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         "next_step (string one specific actionable step)\n\n"
         "CRITICAL RULES:\n"
         "1. Base ALL observations on what was actually said in the transcript — never invent facts.\n"
-        f"2. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}\n"
-        "3. Speech has ASR errors — be fair and generous in scoring.\n"
-        '4. If evaluation_status is insufficient_data, set verdict and hire_readiness to "Undetermined".\n'
-        "5. final_score must reflect BOTH quality AND coverage: excellent answers on 2/10 questions should NOT score 9/10.\n"
-        "6. Return ONLY the JSON object. No markdown, no code fences, no commentary.\n"
-        "7. Every JSON object closes with a curly brace. Every array closes with a square bracket."
+        "2. SCORING FOCUS: Evaluate reasoning quality, communication clarity, and technical depth shown in the transcript.\n"
+        f"3. The skill_assessment must use EXACTLY these 5 keys and no others: {skills_desc}\n"
+        "4. Speech has ASR errors — be fair and generous in scoring.\n"
+        '5. If evaluation_status is partial, verdict must be "Partial". If insufficient_data, set verdict to "Undetermined".\n'
+        "6. Keep final_score proportional to both quality and coverage; partial coverage should not receive top-end scores.\n"
+        "7. Return ONLY the JSON object. No markdown, no code fences, no commentary.\n"
+        "8. Every JSON object closes with a curly brace. Every array closes with a square bracket."
     )
 
-    # BUG-8 FIX: use top-level groq_sdk alias (never re-import inside function)
     try:
-        client = groq_sdk.AsyncGroq(api_key=GROQ_API_KEY)  # top-level groq_sdk
-        resp   = await client.chat.completions.create(
+        data = await _groq_json_completion(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": prompt}],
             max_tokens=2500,
             temperature=0,
-            response_format={"type": "json_object"},
+            context_tag="EVAL",
         )
-        raw  = resp.choices[0].message.content.strip()
-        data = json.loads(raw)
+
+        if not isinstance(data, dict):
+            raise ValueError("schema.root_not_object")
+        if not isinstance(data.get("interview_metadata"), dict):
+            raise ValueError("schema.missing_interview_metadata")
+        if "overall_evaluation" not in data or not isinstance(data.get("overall_evaluation"), dict):
+            raise ValueError("schema.missing_overall_evaluation")
+        if not isinstance(data.get("skill_assessment"), dict):
+            raise ValueError("schema.missing_skill_assessment")
 
         # ── Fix 4: Apply experience-level weighting post-hoc ─────────────────
         exp_level = (
@@ -1026,14 +1526,32 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         )
         sa = data.get("skill_assessment", {})
         skill_raw_scores = [
-            (sa.get(sk, {}) or {}).get("score") or 5
+            (sa.get(sk, {}) or {}).get("score") or 1
             for sk in role_skills
         ]
         weighted = _weighted_score(skill_raw_scores, exp_level)
 
         # Inject the weighted score and gating status into the returned data
         if "overall_evaluation" in data:
+            # ── Quality-first scoring with gentle coverage damping ────────────────
+            # coverage_damping uses sqrt so a 3/8 session (37%) gets 0.61× penalty,
+            # not a harsh linear 0.37×. This rewards quality on partial sessions.
+            # Full session (8/8) = 1.0× (no penalty).
+            coverage_damping = math.sqrt(coverage_ratio)  # 0.0 – 1.0
+            quality_score    = weighted * coverage_damping  # 0.0 – 10.0
+
+            # Scale individual skill scores to 0-1000
+            for sk in sa:
+                if isinstance(sa[sk], dict) and "score" in sa[sk]:
+                    if sa[sk]["score"] is not None:
+                        sa[sk]["score"] = round(float(sa[sk]["score"]) * 100)
+
+            final_score_1000 = round(quality_score * 100)
+            data["overall_evaluation"]["final_score"]          = final_score_1000
             data["overall_evaluation"]["weighted_skill_score"] = weighted
+            data["overall_evaluation"]["coverage_damping"]     = round(coverage_damping, 3)
+            data["overall_evaluation"]["hire_readiness_label"] = get_hire_label(state.difficulty, final_score_1000)
+            
         data["evaluation_status"]  = data.get("evaluation_status", "ok" if enough_data else "insufficient_data")
         data["coverage_ratio"]     = round(coverage_ratio, 2)  # type: ignore # pyre-ignore
         data["role_skills_used"]   = role_skills
@@ -1041,13 +1559,12 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
 
         logger.info(
             f"[EVAL] Generated for '{state.candidate_name}' | "
-            f"exp={exp_level} | weighted={weighted} | "
-            f"status={data['evaluation_status']} | coverage={coverage_pct}"
+            f"exp={exp_level} | weighted={weighted:.2f} | "
+            f"coverage={coverage_pct} | damping={data.get('overall_evaluation',{}).get('coverage_damping','?')} | "
+            f"final_score={data.get('overall_evaluation',{}).get('final_score','?')}/1000 | "
+            f"status={data['evaluation_status']}"
         )
-        # Final pass: reinforce hire label correctness based on score
-        if data.get("overall_evaluation"):
-            score = data["overall_evaluation"].get("final_score", 0)
-            data["overall_evaluation"]["hire_readiness_label"] = get_hire_label(state.difficulty, score)
+        # NOTE: hire_readiness_label already set correctly above — no second pass needed.
 
         # FIX: Include individual answers for the frontend Answer Review section
         data["individual_answers"] = [
@@ -1056,8 +1573,8 @@ async def generate_full_evaluation(state: SessionState, scored: list[dict]) -> d
         ]
         return data
     except Exception as exc:
-        logger.error(f"[EVAL] Generation failed: {exc}")
-        return {}
+        logger.error(f"[EVAL] Hard failure (no fallback): {exc}")
+        raise
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1249,6 +1766,31 @@ class SimpleInterviewAgent(Agent):
                 self._state.last_speech_at = time.monotonic()
                 self._state.user_currently_speaking = True
                 logger.debug(f"[STT-RAW] speech detected, last_speech_at updated")
+
+        # FIX: Subscribe to data_received on the ROOM level (Session level doesn't emit this)
+        @self._room.on("data_received")
+        def _on_data_received(data: rtc.DataPacket) -> None:
+            """Handle commands sent from the frontend via DataChannel."""
+            try:
+                payload = json.loads(data.data.decode("utf-8"))
+                p_type = payload.get("type")
+                
+                logger.info(f"[DC] Packet received: type={p_type}")
+
+                if p_type == "interrupt":
+                    logger.info("[DC] Interrupt signal received — stopping agent speech")
+                    asyncio.create_task(self.session.interrupt())
+                
+                elif p_type == "finish":
+                    if self._state.ended:
+                        return
+                    logger.info("[DC] Finish signal received — forcing evaluation")
+                    self._state.ended = True
+                    self._state.ended_at_utc = datetime.now(timezone.utc).isoformat()
+                    self._finalize_task = asyncio.create_task(self._finalize())
+
+            except Exception as exc:
+                logger.error(f"[DC-ERROR] Failed to process incoming packet: {exc}")
 
         # Give progress update to frontend (SYNC INITIAL UI)
         await _publish_dc(self._room, {
@@ -1632,24 +2174,34 @@ class SimpleInterviewAgent(Agent):
 
             # Generate detailed evaluation JSON and push to browser via DataChannel
             evaluation = await generate_full_evaluation(state, scored)
-            if evaluation:
-                try:
-                    payload = json.dumps(
-                        {"type": "evaluation", "data": evaluation},
-                        ensure_ascii=False,
-                    ).encode("utf-8")
-                    # Use reliable=True (works in all LiveKit Python SDK versions).
-                    # kind=rtc.DataPacketKind.RELIABLE fails because the enum
-                    # value is 'KIND_RELIABLE' not 'RELIABLE' in this SDK.
-                    await self._room.local_participant.publish_data(
-                        payload,
-                        reliable=True,
-                    )
-                    logger.info("[EVAL] Evaluation sent to browser via DataChannel")
-                except Exception as exc:
-                    logger.warning(f"[EVAL] Could not send evaluation to browser: {exc}")
+
+            try:
+                payload = json.dumps(
+                    {"type": "evaluation", "data": evaluation},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                await self._room.local_participant.publish_data(payload, reliable=True)
+                logger.info("[EVAL] Evaluation sent to browser via DataChannel")
+            except Exception as exc:
+                logger.warning(f"[EVAL] Could not send evaluation to browser: {exc}")
         except Exception as exc:
             logger.error(f"[FINALIZE] Error: {exc}")
+            try:
+                error_payload = {
+                    "type": "evaluation",
+                    "data": {
+                        "evaluation_status": "error",
+                        "error_code": "EVAL_GENERATION_FAILED",
+                        "error_message": str(exc)[:500],
+                    },
+                }
+                await self._room.local_participant.publish_data(
+                    json.dumps(error_payload, ensure_ascii=False).encode("utf-8"),
+                    reliable=True,
+                )
+                logger.info("[EVAL] Error payload sent to browser")
+            except Exception as send_exc:
+                logger.warning(f"[EVAL] Could not send error payload: {send_exc}")
 
         # FIX 5: Send eval FIRST, wait for browser to receive and render it,
         # THEN disconnect the session. A longer wait ensures the DataChannel
@@ -1774,14 +2326,25 @@ async def session_handler(ctx: JobContext) -> None:
         userdata=state,
     )
 
-    # ── NEW: Create and start the avatar (5 lines) ────────────────────────
+    # Avatar is optional. If BEY_API_KEY is missing or avatar startup fails,
+    # continue in voice-only mode instead of crashing the whole interview.
+    bey_api_key = (os.getenv("BEY_API_KEY") or "").strip()
     avatar_id = os.getenv("BEY_AVATAR_ID")
-    avatar = bey.AvatarSession(
-        avatar_id=avatar_id,
-    )
-    await avatar.start(session, room=ctx.room)   # MUST be before session.start()
-    logger.info(f"[AVATAR] Beyond Presence avatar joined | avatar_id={avatar_id}")
-    # ── END NEW ───────────────────────────────────────────────────────────
+    if not bey_api_key:
+        logger.warning("[AVATAR] BEY_API_KEY is not set. Running interview in voice-only mode.")
+    else:
+        try:
+            avatar = bey.AvatarSession(
+                avatar_id=avatar_id,
+                api_key=bey_api_key,
+            )
+            await avatar.start(session, room=ctx.room)   # MUST be before session.start()
+            logger.info(f"[AVATAR] Beyond Presence avatar joined | avatar_id={avatar_id}")
+        except Exception as avatar_exc:
+            logger.warning(
+                f"[AVATAR] Failed to start avatar session ({avatar_exc}). "
+                "Falling back to voice-only mode."
+            )
 
     # BUG-2: Set is_counting_down=True securely before start()
     state.is_counting_down = True

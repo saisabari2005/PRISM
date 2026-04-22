@@ -113,6 +113,33 @@ export async function startAssessment(domain_id: string): Promise<AssessmentResu
     return data;
 }
 
+export async function saveAssessmentScore(
+    domain_id: string, 
+    prism_score: number,
+    breakdowns?: {
+        resume_score?: number;
+        aptitude_score?: number;
+        technical_score?: number;
+        interview_score?: number;
+        integrity_score?: number;
+        grade?: string;
+        report?: any;
+        session_id?: string;
+    }
+): Promise<{ message: string; prism_score: number }> {
+    try {
+        const { data } = await api.post<{ message: string; prism_score: number }>('/student/assessment/save', { 
+            domain_id, 
+            prism_score,
+            ...breakdowns
+        });
+        return data;
+    } catch (err: any) {
+        console.error("PRISM Save Score Error:", err.response?.data || err.message);
+        throw err;
+    }
+}
+
 export interface PeerComparison {
     dept_id: string;
     overall: {
@@ -217,19 +244,44 @@ export interface AptitudeQuestion {
     text: string;
     options: { [key: string]: string };
     answer: string;
-    explanations: { [key: string]: string };
+    explanations?: { [key: string]: string };
 }
 
-export async function generateAptitudeQuestions(category: string, topic: string, level: string): Promise<AptitudeQuestion[]> {
+export async function generateAptitudeQuestions(category: string, topic: string, level: string, limit: number = 10, needs_explanation: boolean = true): Promise<AptitudeQuestion[]> {
     try {
         const { data } = await api.post<AptitudeQuestion[]>('/student/aptitude/generate', {
             category,
             topic,
-            level
+            level,
+            limit: limit,
+            needs_explanation,
+            batch_number: 1,
+            total_batches: 1,
+            exclude_topics: []
         });
-        return data;
+
+        return data.map((q, i) => ({ ...q, id: i }));
     } catch (e: any) {
         console.error("Aptitude Backend Error Details:", e.response?.data || e.message);
+        throw e;
+    }
+}
+
+export async function generateTechnicalQuestions(domain: string, resume_text?: string, limit: number = 10, needs_explanation: boolean = false): Promise<AptitudeQuestion[]> {
+    try {
+        const { data } = await api.post<AptitudeQuestion[]>('/student/technical/generate', {
+            domain,
+            resume_text,
+            limit: limit,
+            needs_explanation,
+            batch_number: 1,
+            total_batches: 1,
+            exclude_topics: []
+        });
+
+        return data.map((q, i) => ({ ...q, id: i }));
+    } catch (e: any) {
+        console.error("Technical Backend Error Details:", e.response?.data || e.message);
         throw e;
     }
 }

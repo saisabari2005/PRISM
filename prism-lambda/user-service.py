@@ -18,6 +18,8 @@ Environment variables:
 import json
 import os
 import boto3  # type: ignore
+import uuid
+import traceback
 from datetime import datetime
 from decimal import Decimal
 from botocore.exceptions import ClientError  # type: ignore
@@ -66,6 +68,7 @@ CORS = {
     "Access-Control-Allow-Origin":  "*",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+    "Content-Type":                 "application/json"
 }
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -879,7 +882,6 @@ def lambda_handler(event, context):
                 return resp(401, {"message": "Unauthorized"})
             
             try:
-                import uuid
                 timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
                 unique_id = str(uuid.uuid4())
                 # Use sub as prefix for organization and security
@@ -903,11 +905,133 @@ def lambda_handler(event, context):
             except Exception as e:
                 return resp(500, {"message": f"Upload URL generation failed: {str(e)}"})
 
+        # ── POST /student/assessment/save ─────────────────────────────────────────
+        # Using "in path" for maximum resilience against API Gateway stage naming variations
+        if method == "POST" and ("assessment/save" in path):
+            sub = get_sub(event)
+            if not sub:
+                return resp(401, {"message": "Unauthorized"})
+
+            try:
+                body = json.loads(event.get("body") or "{}")
+                domain_id = body.get("domain_id", "").strip()
+                score_raw = body.get("prism_score", 0)
+                # Handle nulls/nans safely
+                prism_score = float(score_raw) if score_raw is not None else 0.0
+                
+                resume_score = body.get("resume_score")
+                aptitude_score = body.get("aptitude_score")
+                technical_score = body.get("technical_score")
+                interview_score = body.get("interview_score")
+                integrity_score = body.get("integrity_score")
+                grade = body.get("grade")
+                report = body.get("report")
+                
+                if not domain_id:
+                    return resp(400, {"message": "domain_id required"})
+
+                assessment_id = body.get("session_id") or str(uuid.uuid4())
+
+                # 1. Fetch user for denormalized fields
+                # Optimization: Could cache this if needed, but get_item is fast
+                user_resp = USERS_TABLE.get_item(Key={"user_id": sub})
+                if "Item" not in user_resp:
+                    print(f"WARN [user-service]: User {sub} not found in database during score save.")
+                    return resp(404, {"message": "User not found in data-store"})
+
+                item = user_resp["Item"]
+                department_id = item.get("department_id", "GENERAL")
+                full_name     = item.get("full_name", "Student")
+                reg_no        = item.get("reg_no", sub[:8])
+
+                # Pad score for ranking sort key (0-1000 scale, 4-digit pad)
+                score_int = int(min(max(prism_score, 0), 1000))
+                padded_score = f"{score_int:04d}"   # 4 digits to cover 0-1000
+                score_key = f"STUDENT#{padded_score}"
+                dept_domain_key = f"{department_id}#{domain_id}"
+
+                now = datetime.utcnow().isoformat()
+
+                # Write / overwrite per-domain score.
+                # Primary key: user_id (PK) + domain_id (SK) — guarantees one row
+                # per student per domain. score_key is a regular attribute used by
+                # the leaderboard GSI — it is NOT the sort key for put_item.
+                save_item = {
+                    "user_id":         sub,
+                    "domain_id":       domain_id,    # sort key — one row per domain
+                    "prism_score":     Decimal(str(round(prism_score, 2))),
+                    "assessment_id":   assessment_id,
+                    "department_id":   department_id,
+                    "full_name":       full_name,
+                    "reg_no":          reg_no,
+                    "score_key":       score_key,    # GSI attribute, NOT the sort key
+                    "dept_domain_key": dept_domain_key,
+                    "assessed_at":     now,
+                    "updated_at":      now,
+                    "pk_trend":        "SCORE",
+                }
+
+                if resume_score is not None: save_item["resume_score"] = Decimal(str(round(float(resume_score), 2)))
+                if aptitude_score is not None: save_item["aptitude_score"] = Decimal(str(round(float(aptitude_score), 2)))
+                if technical_score is not None: save_item["technical_score"] = Decimal(str(round(float(technical_score), 2)))
+                if interview_score is not None: save_item["interview_score"] = Decimal(str(round(float(interview_score), 2)))
+                if integrity_score is not None: save_item["integrity_score"] = Decimal(str(round(float(integrity_score), 2)))
+                if grade is not None: save_item["grade"] = grade
+                # We intentionally DO NOT save 'report' to UserDomainScores to save space
+
+                # Perform the write to UserDomainScores (Leaderboard data)
+                print(f"DEBUG [user-service]: Writing score for {sub} in {domain_id}")
+                SCORES_TABLE.put_item(Item=save_item)
+                print(f"DEBUG [user-service]: Score saved successfully for {sub}")
+
+                # -------------------------------------------------------------
+                # 2. Complete Dump into PrismSessions table
+                # -------------------------------------------------------------
+                try:
+                    session_table = dynamodb.Table('PrismSessions')
+                    def _d(v): return Decimal(str(round(float(v), 2))) if v is not None else None
+
+                    session_item = {
+                        "session_id":      assessment_id,
+                        "roll_no":         reg_no,
+                        "user_id":         sub,
+                        "domain":          domain_id,
+                        "completed_at":    now,
+                        "full_name":       full_name,
+                        "department_id":   department_id,
+                        "stage":           "complete",  # Matches analytics query
+                        "prism_score":     _d(prism_score),
+                        "resume_score":    _d(resume_score),
+                        "aptitude_score":  _d(aptitude_score),
+                        "technical_score": _d(technical_score),
+                        "interview_score": _d(interview_score),
+                        "integrity_score": _d(integrity_score),
+                        "grade":           grade,
+                        "report":          report,
+                    }
+                    # Strip Nones
+                    session_item = {k: v for k, v in session_item.items() if v is not None}
+                    
+                    print(f"DEBUG [user-service]: Writing full history to PrismSessions for {sub}")
+                    session_table.put_item(Item=session_item)
+                except Exception as ex:
+                    print(f"WARN [user-service]: Failed to write PrismSessions history record: {str(ex)}")
+
+                return resp(200, {
+                    "message":       "PRISM score saved successfully",
+                    "prism_score":   prism_score,
+                })
+            except Exception as e:
+                print(f"CRITICAL [user-service]: Failed to update score: {str(e)}")
+                return resp(500, {"message": f"Server encountered error during save: {str(e)}"})
+
         return resp(404, {"message": "Route not found"})
 
     except Exception as e:
-        import traceback
-        return resp(500, {"message": f"Global error: {str(e)}", "trace": traceback.format_exc()})
+        # Standard logging
+        print(f"GLOBAL ERROR [user-service]: {str(e)}")
+        print(traceback.format_exc())
+        return resp(500, {"message": f"Global error: {str(e)}"})
 
 def delete_user_cascading(target_id, target_email, expect_reg_no=None, db_user=None):
     """

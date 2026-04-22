@@ -41,7 +41,14 @@ import {
     Loader2,
     Sparkles,
     Target,
-    ArrowRight
+    ArrowRight,
+    ShieldAlert,
+    Lightbulb,
+    Clock,
+    Globe,
+    Bot,
+    Camera,
+    CameraOff
 } from 'lucide-react';
 
 // --- Types ---
@@ -57,6 +64,9 @@ interface InterviewFormData {
 }
 
 interface EvaluationData {
+    evaluation_status?: 'ok' | 'partial' | 'insufficient_data' | 'error';
+    error_code?: string;
+    error_message?: string;
     overall_evaluation?: {
         final_score: number;
         verdict: string;
@@ -117,31 +127,58 @@ const ROLES = [
 
 // --- Interview Tips for loading carousel ---
 const INTERVIEW_TIPS = [
-    { icon: '💡', bold: 'Speak clearly at a natural pace', body: 'The AI transcribes in real-time — no need to rush or over-enunciate.' },
-    { icon: '🎯', bold: 'Structure with STAR', body: 'Situation → Task → Action → Result. It makes every answer easy to follow.' },
-    { icon: '🔇', bold: 'Find a quiet space', body: 'Background noise can reduce transcription accuracy. Silence helps you score higher.' },
-    { icon: '📝', bold: 'Think out loud', body: "Sharing your reasoning matters as much as the final answer — don't stay silent." },
-    { icon: '⏱', bold: 'Silence is okay', body: 'The agent waits patiently. Take 2–3 seconds to gather your thoughts before answering.' },
+    { icon: <Lightbulb size={24} />, bold: 'Speak clearly at a natural pace', body: 'The AI transcribes in real-time — no need to rush or over-enunciate.' },
+    { icon: <Target size={24} />, bold: 'Structure with STAR', body: 'Situation → Task → Action → Result. It makes every answer easy to follow.' },
+    { icon: <MicOff size={24} />, bold: 'Find a quiet space', body: 'Background noise can reduce transcription accuracy. Silence helps you score higher.' },
+    { icon: <MessageSquare size={24} />, bold: 'Think out loud', body: "Sharing your reasoning matters as much as the final answer — don't stay silent." },
+    { icon: <Clock size={24} />, bold: 'Silence is okay', body: 'The agent waits patiently. Take 2–3 seconds to gather your thoughts before answering.' },
 ];
 
 const LOADING_STEPS = [
-    { icon: '🔐', label: 'Verifying your session' },
-    { icon: '🌐', label: 'Securing connection' },
-    { icon: '🤖', label: 'Loading AI interviewer' },
-    { icon: '🎙️',  label: 'Warming up audio' },
+    { icon: <ShieldAlert size={24} />, label: 'Verifying your session' },
+    { icon: <Globe size={24} />, label: 'Securing connection' },
+    { icon: <Bot size={24} />, label: 'Loading AI interviewer' },
+    { icon: <Mic size={24} />,  label: 'Warming up audio' },
 ];
 
-const AIInterview: React.FC = () => {
+export interface AIInterviewProps {
+    isAssessmentMode?: boolean;
+    userName?: string;
+    jobTitle?: string;
+    resumeContent?: string;
+    onPipelineComplete?: (score: number) => void;
+    onExit?: () => void;
+    onInterviewStateChange?: (state: InterviewState) => void;
+}
+
+const AIInterview: React.FC<AIInterviewProps> = ({ 
+    isAssessmentMode = false, 
+    userName = '',
+    jobTitle = '',
+    resumeContent = '',
+    onPipelineComplete,
+    onExit,
+    onInterviewStateChange
+}) => {
     // --- UI State ---
-    const [state, setState] = useState<InterviewState>('intro');
+    const [state, setState] = useState<InterviewState>(isAssessmentMode ? 'setup' : 'intro');
+
+    // Notify parent whenever internal interview state changes
+    const setInterviewState = (newState: InterviewState) => {
+        setState(newState);
+        if (onInterviewStateChange) {
+            onInterviewStateChange(newState);
+        }
+    };
     const [formData, setFormData] = useState<InterviewFormData>({
-        name: '',
-        jobTitle: '',
+        name: isAssessmentMode ? userName : '',
+        jobTitle: isAssessmentMode ? jobTitle : '',
         interviewerName: 'Walter White',
-        resumeText: '',
+        resumeText: isAssessmentMode ? resumeContent : '',
         duration: '10min',
-        difficulty: 'intermediate'
+        difficulty: isAssessmentMode ? 'advanced' : 'intermediate'
     });
+
     const [resumeMethod, setResumeMethod] = useState<'file' | 'text'>('text');
     const [isParsing, setIsParsing] = useState(false);
     const [isOtherRole, setIsOtherRole] = useState(false);
@@ -186,8 +223,19 @@ const AIInterview: React.FC = () => {
     const agentAnalyserRef = useRef<AnalyserNode | null>(null);
     const animationFrameRef = useRef<number | null>(null);
     const lastTranscriptCount = useRef(0);
+    const assessmentForwardedRef = useRef(false);
+    const evalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const awaitingEvaluationRef = useRef(false);
     // Keep a ref to state so event handlers always see the latest value
     const stateRef = useRef<InterviewState>('intro');
+
+    const clearEvaluationWatchdog = () => {
+        awaitingEvaluationRef.current = false;
+        if (evalTimeoutRef.current) {
+            clearTimeout(evalTimeoutRef.current);
+            evalTimeoutRef.current = null;
+        }
+    };
 
     // --- Effects ---
     // Keep stateRef in sync with state so event-handler closures always read the latest
@@ -203,6 +251,13 @@ const AIInterview: React.FC = () => {
             setVisibleSteps(0);
             return;
         }
+
+        // If already connected, skip to phase 2 (Ready) immediately
+        if (isConnected) {
+            setLoadingPhase(2);
+            return;
+        }
+
         // Phase A: reveal steps one-by-one over 6s
         setLoadingPhase(0);
         setVisibleSteps(0);
@@ -224,7 +279,7 @@ const AIInterview: React.FC = () => {
             clearTimeout(phaseC);
             clearInterval(tipTimer);
         };
-    }, [state]);
+    }, [state, isConnected]);
 
     useEffect(() => {
         if (transcript.length !== lastTranscriptCount.current) {
@@ -240,6 +295,7 @@ const AIInterview: React.FC = () => {
     // Cleanup on unmount
     useEffect(() => {
         return () => {
+            clearEvaluationWatchdog();
             if (cameraStreamRef.current) {
                 cameraStreamRef.current.getTracks().forEach(t => t.stop());
             }
@@ -253,44 +309,23 @@ const AIInterview: React.FC = () => {
         };
     }, []);
 
-    // Re-attach tracks when Entering session states (since DOM elements mount now)
+    // Re-sync tracks once on initial connection to handle any pre-existing tracks
     useEffect(() => {
-        const sessionStates: InterviewState[] = ['connecting', 'countdown', 'live'];
-        if (sessionStates.includes(state) && roomRef.current) {
-            console.log('[UI] State is session-active, ensuring tracks are attached...');
+        if (isConnected && roomRef.current) {
+            console.log('[STABILIZER] Syncing pre-existing tracks...');
             roomRef.current.remoteParticipants.forEach(participant => {
                 participant.trackPublications.forEach(pub => {
                     if (pub.track) {
                         try {
-                            if (pub.track.kind === Track.Kind.Video && isAvatarWorker(participant)) {
-                                const vid = avatarVideoRef.current;
-                                if (vid) {
-                                    pub.track.attach(vid);
-                                    vid.style.display = 'block';
-                                    vid.play().catch((e: any) => console.warn('Video auto-play blocked:', e));
-                                }
-                                const placeholder = document.getElementById('avatar-placeholder');
-                                if (placeholder) placeholder.style.display = 'none';
-                            } else if (pub.track.kind === Track.Kind.Audio) {
-                                const aud = document.getElementById('agent-audio') as HTMLAudioElement;
-                                if (aud) {
-                                    pub.track.attach(aud);
-                                    aud.play().catch(e => console.warn('Audio play blocked:', e));
-                                }
-
-                                // Make sure visualizer gets setup
-                                if (pub.track instanceof RemoteAudioTrack) {
-                                    setupAgentVisualizer(pub.track as RemoteAudioTrack);
-                                }
-                            }
+                            handleTrackSubscribed(pub.track as RemoteTrack, pub as RemoteTrackPublication, participant as RemoteParticipant);
                         } catch (e) {
-                            console.error('[UI] Error re-attaching track:', e);
+                            console.error('[STABILIZER] Sync error:', e);
                         }
                     }
                 });
             });
         }
-    }, [state]);
+    }, [isConnected]);
 
     // --- Utils ---
     const addToast = (msg: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') => {
@@ -299,6 +334,25 @@ const AIInterview: React.FC = () => {
         setTimeout(() => {
             setToasts(prev => prev.filter(t => t.id !== id));
         }, 5000);
+    };
+
+    const startEvaluationWatchdog = () => {
+        clearEvaluationWatchdog();
+        awaitingEvaluationRef.current = true;
+        evalTimeoutRef.current = setTimeout(() => {
+            if (!awaitingEvaluationRef.current) return;
+            if (stateRef.current === 'pending-eval') {
+                console.warn('[EVAL-TIMEOUT] Report timeout reached. Marking evaluation as failed.');
+                addToast('Evaluation timeout. No fallback score generated. Please retry.', 'error');
+                setInterviewState('error');
+                stateRef.current = 'error';
+
+                if (roomRef.current) {
+                    roomRef.current.disconnect();
+                }
+            }
+            clearEvaluationWatchdog();
+        }, 60000); // Give Groq enough time for transcript processing
     };
 
     const playBeep = () => {
@@ -364,25 +418,20 @@ const AIInterview: React.FC = () => {
     };
 
     // --- Handlers ---
-    const handleStartInterview = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!formData.name || !formData.jobTitle) {
-            addToast('Please fill in your name and job title', 'error');
-            return;
-        }
-
-        setState('connecting');
+    const startSession = async () => {
+        assessmentForwardedRef.current = false;
+        setInterviewState('connecting');
         setTimeLeft(DURATION_MAP[formData.duration] || 600);
 
         try {
             const response = await axios.post(`${INTERVIEW_BASE}/token`, {
                 identity: `candidate-${Math.random().toString(36).substr(2, 6)}`,
-                name: formData.name,
-                job_title: formData.jobTitle,
-                resume_text: formData.resumeText,
-                interviewer: formData.interviewerName,
-                duration: formData.duration,
-                difficulty: formData.difficulty
+                name: formData.name || 'Candidate',
+                job_title: formData.jobTitle || 'General',
+                resume_text: formData.resumeText || '',
+                interviewer: formData.interviewerName || 'Interviewer',
+                duration: formData.duration || '10min',
+                difficulty: formData.difficulty || 'intermediate'
             });
 
             const { token, livekit_url } = response.data;
@@ -390,9 +439,24 @@ const AIInterview: React.FC = () => {
         } catch (err: any) {
             console.error('Failed to start interview:', err);
             addToast(err.response?.data?.error || 'Failed to connect to server', 'error');
-            setState('setup');
+            setInterviewState('setup');
         }
     };
+
+    const handleStartInterview = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!formData.name || !formData.jobTitle) {
+            addToast('Please fill in your name and job title', 'error');
+            return;
+        }
+        await startSession();
+    };
+
+    useEffect(() => {
+        if (isAssessmentMode && state === 'connecting') {
+            startSession();
+        }
+    }, [isAssessmentMode]);
 
     const connectToRoom = async (url: string, token: string) => {
         // 1. Disconnect any existing room
@@ -439,10 +503,20 @@ const AIInterview: React.FC = () => {
             .on(RoomEvent.Disconnected, () => {
                 setIsConnected(false);
                 console.log("Room disconnected");
+                if (stateRef.current === 'pending-eval') {
+                    if (awaitingEvaluationRef.current) {
+                        clearEvaluationWatchdog();
+                        addToast('Interview disconnected before evaluation was received.', 'error');
+                        setInterviewState('error');
+                        stateRef.current = 'error';
+                    }
+                    return;
+                }
+
                 // Only go back to setup if we're not showing a report
-                if (stateRef.current !== 'completed' && stateRef.current !== 'pending-eval') {
+                if (stateRef.current !== 'completed') {
                     addToast('Disconnected from room', 'warning');
-                    setState('setup');
+                    setInterviewState('setup');
                 }
             })
             .on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
@@ -483,7 +557,7 @@ const AIInterview: React.FC = () => {
             setAgentStatus('Agent is joining...');
 
             // Enable camera by default
-            enableCamera();
+            await enableCamera();
 
             // Publish mic with retry or check
             try {
@@ -501,7 +575,7 @@ const AIInterview: React.FC = () => {
             console.error('Room connection error details:', err);
             // Check for specific LiveKit error types if needed
             addToast(`Connection failed: ${err.message || 'Check your internet or LiveKit URL'}`, 'error');
-            setState('setup');
+            setInterviewState('setup');
             roomRef.current = null;
         }
     };
@@ -521,6 +595,12 @@ const AIInterview: React.FC = () => {
         }
 
         if (track.kind === Track.Kind.Audio) {
+            // If already in evaluation mode, skip attaching and playing new audio
+            if (stateRef.current === 'pending-eval' || stateRef.current === 'completed') {
+                console.log("[SILENCE] Skipping audio attachment in evaluation mode");
+                return;
+            }
+            
             const audioEl = document.getElementById('agent-audio') as HTMLAudioElement;
             if (audioEl) {
                 track.attach(audioEl);
@@ -535,24 +615,22 @@ const AIInterview: React.FC = () => {
     };
 
     function attachAvatarTrack(track: RemoteTrack) {
-        const tryAttach = () => {
-            const vid = avatarVideoRef.current;
-            if (!vid) {
-                console.log("[AVATAR] Video element not ready, retrying...");
-                setTimeout(tryAttach, 200);
-                return;
-            }
+        const vid = avatarVideoRef.current;
+        if (!vid) {
+            // Only retry once if not immediately available
+            setTimeout(() => {
+                if (avatarVideoRef.current) attachAvatarTrack(track);
+            }, 500);
+            return;
+        }
 
-            track.attach(vid);
-            vid.style.display = 'block';
-            vid.play().catch((e) => console.warn("Video auto-play blocked:", e));
-            console.log("[AVATAR] Video track attached ✅");
+        track.attach(vid);
+        vid.style.display = 'block';
+        vid.play().catch((e) => console.warn("Video auto-play blocked:", e));
+        console.log("[AVATAR] Video track attached ✅");
 
-            const placeholder = document.getElementById('avatar-placeholder');
-            if (placeholder) placeholder.style.display = 'none';
-        };
-
-        tryAttach();
+        const placeholder = document.getElementById('avatar-placeholder');
+        if (placeholder) placeholder.style.display = 'none';
     }
 
     const handleTrackUnsubscribed = (
@@ -578,9 +656,14 @@ const AIInterview: React.FC = () => {
 
         if (!isAvatar && (identity.includes('agent') || identity.includes('interviewer'))) {
             if (stateRef.current !== 'completed') {
-                setState('pending-eval');
+                setInterviewState('pending-eval');
                 stateRef.current = 'pending-eval';
-                addToast('Interview complete — generating final report...', 'info');
+                addToast(
+                    isAssessmentMode
+                        ? 'Interview complete — finalizing interview score...'
+                        : 'Interview complete — generating final report...',
+                    'info'
+                );
             }
         }
     };
@@ -593,14 +676,48 @@ const AIInterview: React.FC = () => {
             if (data.type === 'beep') {
                 playBeep();
             } else if (data.type === 'evaluation' && data.data) {
+                clearEvaluationWatchdog();
+                const evalStatus = data.data.evaluation_status;
+                const score = data.data.overall_evaluation?.final_score;
+
+                if (evalStatus === 'error' || typeof score !== 'number' || Number.isNaN(score)) {
+                    console.error('[EVAL] Backend evaluation failed:', data.data?.error_message || 'Unknown error');
+                    addToast(data.data?.error_message || 'Interview evaluation failed. Please retry.', 'error');
+                    setInterviewState('error');
+                    stateRef.current = 'error';
+                    return;
+                }
+
                 setEvalData(data.data);
-                // Always transition to completed when eval arrives, even if room already closed
-                setState('completed');
+
+                if (isAssessmentMode && onPipelineComplete) {
+                    // In PRISM assessment flow, skip the interview report screen and continue pipeline.
+                    setInterviewState('pending-eval');
+                    stateRef.current = 'pending-eval';
+                    if (!assessmentForwardedRef.current) {
+                        assessmentForwardedRef.current = true;
+                        onPipelineComplete(score);
+                    }
+                    addToast('Interview evaluation complete. Finalizing PRISM score...', 'success');
+                    return;
+                }
+
+                // Standalone interview flow shows the completed report page.
+                setInterviewState('completed');
                 stateRef.current = 'completed';
                 addToast('Evaluation ready!', 'success');
             } else if (data.type === 'compiling') {
-                addToast('Analyzing your interview performance...', 'info');
-                setState('pending-eval');
+                // Ignore compiling messages if we've already completed
+                if (stateRef.current !== 'completed') {
+                    addToast(
+                        isAssessmentMode
+                            ? 'Finalizing interview score...'
+                            : 'Analyzing your interview performance...',
+                        'info'
+                    );
+                    setInterviewState('pending-eval');
+                    stateRef.current = 'pending-eval';
+                }
             } else if (data.type === 'agent_state') {
                 if (data.state === 'speaking') {
                     setIsAgentSpeaking(true);
@@ -616,12 +733,38 @@ const AIInterview: React.FC = () => {
             } else if (data.type === 'progress') {
                 setAnsweredCount(data.answered);
                 setTotalQuestions(data.total);
+
+                if (
+                    typeof data.answered === 'number' &&
+                    typeof data.total === 'number' &&
+                    data.total > 0 &&
+                    data.answered >= data.total &&
+                    stateRef.current === 'live'
+                ) {
+                    setInterviewState('pending-eval');
+                    stateRef.current = 'pending-eval';
+                    addToast(
+                        isAssessmentMode
+                            ? 'All questions completed — finalizing interview score...'
+                            : 'All questions completed — generating final report...',
+                        'info'
+                    );
+                }
             } else if (data.type === 'answer_saved') {
-                addToast(`Answer ${data.q_num} saved`, 'success');
+                // Skip toasts if we've already ended
+                if (stateRef.current !== 'pending-eval' && stateRef.current !== 'completed') {
+                    addToast(`Answer ${data.q_num} saved`, 'success');
+                }
             } else if (data.type === 'interview_complete') {
-                setState('pending-eval');
+                if (stateRef.current !== 'completed') {
+                    setInterviewState('pending-eval');
+                    stateRef.current = 'pending-eval';
+                }
             } else if (data.type === 'countdown') {
-                startCountdown(data.seconds);
+                // IGNORE countdown messages if we are resolving the session
+                if (stateRef.current !== 'pending-eval' && stateRef.current !== 'completed') {
+                    startCountdown(data.seconds);
+                }
             } else if (data.type === 'session_config') {
                 setTotalQuestions(data.total_questions);
                 const duration = data.interview_seconds || 600;
@@ -693,18 +836,30 @@ const AIInterview: React.FC = () => {
     };
 
     const startCountdown = (seconds = 5) => {
-        setState('countdown');
-        setCountdown(seconds);
+        // Guard: Don't start countdown if session is ending
+        if (stateRef.current === 'pending-eval' || stateRef.current === 'completed') return;
+
+        setInterviewState('countdown');
+        let remaining = seconds;
+        setCountdown(remaining);
         const int = setInterval(() => {
-            setCountdown(prev => {
-                if (prev <= 1) {
-                    clearInterval(int);
-                    // Don't start timer here — wait for session_config from agent
-                    setState('live');
-                    return 0;
-                }
-                return prev - 1;
-            });
+            // Guard inside interval
+            if (stateRef.current === 'pending-eval' || stateRef.current === 'completed') {
+                clearInterval(int);
+                setCountdown(0);
+                return;
+            }
+
+            remaining -= 1;
+            if (remaining <= 0) {
+                clearInterval(int);
+                setCountdown(0);
+                // Don't start timer here — wait for session_config from agent
+                setInterviewState('live');
+                return;
+            }
+
+            setCountdown(remaining);
         }, 1000);
     };
 
@@ -824,20 +979,72 @@ const AIInterview: React.FC = () => {
         else enableCamera();
     };
 
-    const handleLeave = () => {
-        if (window.confirm('End the interview? Your progress will be saved.')) {
+    const handleAbort = () => {
+        if (window.confirm('Are you sure you want to exit? Your progress in this interview will be lost.')) {
+            clearEvaluationWatchdog();
             disableCamera();
             roomRef.current?.disconnect();
-            setState('setup');
-            // Reset state
-            setTranscript([]);
-            setEvalData(null);
+            
+            if (onExit) {
+                onExit();
+            } else {
+                setInterviewState('setup');
+                setTranscript([]);
+                setEvalData(null);
+            }
+        }
+    };
+
+    const handleFinish = async () => {
+        if (window.confirm('Finish the interview now? The AI will generate your final report based on your answers so far.')) {
+            if (roomRef.current?.localParticipant) {
+                // 1. Immediate Silence - Mute/Detach all remote audio tracks
+                roomRef.current.remoteParticipants.forEach(participant => {
+                    participant.trackPublications.forEach(pub => {
+                        if (pub.track?.kind === Track.Kind.Audio) {
+                            console.log("[SILENCE] Detaching audio track for", participant.identity);
+                            pub.track.detach();
+                        }
+                    });
+                });
+
+                // 2. Clear visual cues
+                setIsAgentSpeaking(false);
+                setAgentStatus('Generating report...');
+
+                // 3. Immediately leave proctored live phase.
+                setInterviewState('pending-eval');
+                stateRef.current = 'pending-eval';
+                startEvaluationWatchdog();
+                
+                // 4. Send finish signals to agent
+                const encoder = new TextEncoder();
+                try {
+                    // Send Interrupt first to halt agent speech
+                    const intCmd = JSON.stringify({ type: 'interrupt' });
+                    await roomRef.current.localParticipant.publishData(encoder.encode(intCmd), { reliable: true });
+
+                    // CRITICAL: Wait 500ms before sending 'finish'. If the Backend receives both 'interrupt' 
+                    // and 'finish' simultaneously, it can trigger a race condition crashing the evaluation logic.
+                    await new Promise(res => setTimeout(res, 500));
+
+                    // Then send Finish to trigger evaluation
+                    const finishCmd = JSON.stringify({ type: 'finish' });
+                    await roomRef.current.localParticipant.publishData(encoder.encode(finishCmd), { reliable: true });
+                } catch (err) {
+                    console.error("Failed to send end signals:", err);
+                }
+            } else {
+                // Fallback if not connected
+                handleAbort();
+            }
         }
     };
 
     const restartInterview = () => {
+        clearEvaluationWatchdog();
         disableCamera();
-        setState('setup');
+        setInterviewState('setup');
         setTranscript([]);
         setEvalData(null);
     };
@@ -910,7 +1117,7 @@ const AIInterview: React.FC = () => {
 
                                 <button 
                                     className="btn-primary-premium"
-                                    onClick={() => setState('setup')}
+                                    onClick={() => setInterviewState('setup')}
                                     style={{ padding: '0 32px', height: 50, fontSize: 14, fontWeight: 800, borderRadius: 14, display: 'inline-flex', alignItems: 'center', gap: 12, boxShadow: '0 10px 30px -10px var(--color-primary)', border: 'none', cursor: 'pointer', color: 'white', background: 'var(--color-primary)' }}
                                 >
                                     CONFIGURE SESSION <ArrowRight size={18} />
@@ -940,197 +1147,268 @@ const AIInterview: React.FC = () => {
         );
     };
 
-    const renderSetup = () => (
-        <div className="service-container">
-            <div className="service-header" style={{ marginBottom: '40px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <div className="icon-box-primary premium-icon-box" style={{ width: '60px', height: '60px', borderRadius: '18px' }}>
-                        <Mic size={28} />
-                    </div>
-                    <div>
-                        <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>AI Interview Engine</h2>
-                        <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Configure your session details for a tailored experience.</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="card service-card" id="setup-card" style={{ borderTop: 'none' }}>
-                <div className="steps-strip">
-                    <div className="step active">
-                        <div className="step-icon"><LayoutDashboard size={18} /></div>
-                        <span>Setup</span>
-                    </div>
-                    <div className="step-arrow">&rsaquo;</div>
-                    <div className="step">
-                        <div className="step-icon"><Mic size={18} /></div>
-                        <span>Interview</span>
-                    </div>
-                    <div className="step-arrow">&rsaquo;</div>
-                    <div className="step">
-                        <div className="step-icon"><ClipboardList size={18} /></div>
-                        <span>Analysis</span>
-                    </div>
-                </div>
-
-            {/* Session Guidelines */}
-            <div style={{ background: 'var(--primary-light)', padding: '16px 20px', borderRadius: '12px', marginBottom: '24px', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
-                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--primary)', margin: '0 0 12px 0', fontSize: '15px' }}>
-                    <Info size={16} /> Session Guidelines
-                </h4>
-                <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)', fontSize: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <li><strong style={{ color: 'var(--text)' }}>Speak clearly:</strong> The AI transcribes in real-time — no need to rush.</li>
-                    <li><strong style={{ color: 'var(--text)' }}>Find a quiet space:</strong> Background noise reduces transcription accuracy.</li>
-                    <li><strong style={{ color: 'var(--text)' }}>Think out loud:</strong> Share your reasoning, the agent listens to your thought process.</li>
-                </ul>
-            </div>
-
-            <form onSubmit={handleStartInterview}>
-                <div className="form-grid">
-                    <div>
-                        <label>Full Name</label>
-                        <input
-                            type="text"
-                            placeholder="Alex Johnson"
-                            value={formData.name}
-                            onChange={e => setFormData({ ...formData, name: e.target.value })}
-                            required
-                        />
-                    </div>
-                    <div>
-                        <label>Target Role</label>
-                        {!isOtherRole ? (
-                            <select
-                                value={formData.jobTitle}
-                                onChange={e => e.target.value === 'other' ? setIsOtherRole(true) : setFormData({ ...formData, jobTitle: e.target.value })}
-                                required
-                                style={{ background: 'var(--primary-light)' }}
-                            >
-                                <option value="" disabled>Select Position</option>
-                                {ROLES.map(role => <option key={role} value={role}>{role}</option>)}
-                                <option value="other">✏️ Custom...</option>
-                            </select>
-                        ) : (
-                            <div style={{ position: 'relative' }}>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. Lead Dev"
-                                    value={formData.jobTitle}
-                                    onChange={e => setFormData({ ...formData, jobTitle: e.target.value })}
-                                    autoFocus
-                                />
-                                <button type="button" onClick={() => setIsOtherRole(false)} className="input-back-btn">BACK</button>
+    const renderSetup = () => {
+        if (isAssessmentMode) {
+            return (
+                <div className="service-container">
+                    <div className="service-header" style={{ marginBottom: '40px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                            <div className="icon-box-primary premium-icon-box" style={{ width: '60px', height: '60px', borderRadius: '18px', background: 'var(--color-primary)' }}>
+                                <ShieldAlert size={28} color="white" />
                             </div>
-                        )}
+                            <div>
+                                <h2 className="service-title" style={{ margin: 0, fontWeight: 900 }}>Final Stage: AI Interview</h2>
+                                <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Professional Readiness & Technical Depth Verification</p>
+                            </div>
+                        </div>
                     </div>
-                    <div className="form-full">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <label style={{ marginBottom: 0 }}>Resume Content</label>
-                            <div className="method-toggle">
-                                <button
-                                    type="button"
-                                    className={resumeMethod === 'text' ? 'active' : ''}
-                                    onClick={() => setResumeMethod('text')}
-                                >
-                                    <FileText size={14} /> Paste Text
-                                </button>
-                                <button
-                                    type="button"
-                                    className={resumeMethod === 'file' ? 'active' : ''}
-                                    onClick={() => setResumeMethod('file')}
-                                >
-                                    <Upload size={14} /> Upload File
-                                </button>
+
+                    <div className="card service-card-static" style={{ padding: '40px', border: '1px solid var(--color-border-light)' }}>
+                        <div style={{ display: 'flex', gap: '8px', marginBottom: '32px' }}>
+                            <div style={{ padding: '6px 14px', background: 'var(--color-primary-bg)', color: 'var(--color-primary)', borderRadius: '10px', fontSize: '12px', fontWeight: 800 }}>ASSESSMENT MODE</div>
+                            <div style={{ padding: '6px 14px', background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', borderRadius: '10px', fontSize: '12px', fontWeight: 800 }}>PROCTORING ACTIVE</div>
+                        </div>
+
+                        <div style={{ marginBottom: '40px' }}>
+                            <h3 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '20px' }}>Candidate Parameters</h3>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+                                <div className="read-only-field">
+                                    <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '8px' }}>FULL NAME</label>
+                                    <div style={{ padding: '16px', background: 'var(--color-surface-alt)', borderRadius: '14px', fontWeight: 700 }}>{formData.name}</div>
+                                </div>
+                                <div className="read-only-field">
+                                    <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '8px' }}>TARGET ROLE</label>
+                                    <div style={{ padding: '16px', background: 'var(--color-surface-alt)', borderRadius: '14px', fontWeight: 700 }}>{formData.jobTitle}</div>
+                                </div>
+                            </div>
+                            <div style={{ marginTop: '24px' }}>
+                                <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '8px' }}>RESUME CONTEXT</label>
+                                <div style={{ padding: '16px 20px', background: 'var(--color-surface-alt)', borderRadius: '14px', border: '1px dashed var(--color-border)', display: 'flex', alignItems: 'center', gap: '14px' }}>
+                                    <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--color-primary-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                        <FileText size={22} color="var(--color-primary)" />
+                                    </div>
+                                    <div>
+                                        <div style={{ fontWeight: 700, fontSize: 14 }}>Candidate_Resume.pdf</div>
+                                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>{formData.resumeText ? `${formData.resumeText.length} characters extracted` : 'No resume data'}</div>
+                                    </div>
+                                    {formData.resumeText && <CheckCircle2 size={18} color="#10B981" style={{ marginLeft: 'auto' }} />}
+                                </div>
                             </div>
                         </div>
 
-                        {resumeMethod === 'file' ? (
-                            <div className={`file-upload-zone premium-zone ${isParsing ? 'parsing' : ''}`}>
+                        <div className="assessment-rules" style={{ background: 'var(--color-primary-bg)', padding: '24px', borderRadius: '20px', marginBottom: '40px' }}>
+                            <h4 style={{ color: 'var(--color-primary)', margin: '0 0 16px 0', fontSize: '16px', fontWeight: 800 }}>Assessment Protocols:</h4>
+                            <ul style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '14px', fontWeight: 600 }}>
+                                <li>The AI will conduct a 10-minute technical and behavioral round.</li>
+                                <li>Real-time tonality and technical depth analysis is enabled.</li>
+                                <li>Navigating away from this tab will trigger a proctoring violation.</li>
+                            </ul>
+                        </div>
+
+                        <button 
+                            className="btn-primary-premium" 
+                            onClick={startSession}
+                            style={{ height: '64px', width: '100%', fontSize: '18px', fontWeight: 900, borderRadius: '20px' }}
+                        >
+                            BEGIN FINAL ASSESSMENT <ArrowRight size={22} style={{ marginLeft: 8 }} />
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        return (
+            <div className="service-container">
+                <div className="service-header" style={{ marginBottom: '40px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                        <div className="icon-box-primary premium-icon-box" style={{ width: '60px', height: '60px', borderRadius: '18px' }}>
+                            <Mic size={28} />
+                        </div>
+                        <div>
+                            <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>AI Interview Engine</h2>
+                            <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Configure your session details for a tailored experience.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="card service-card" id="setup-card" style={{ borderTop: 'none' }}>
+                    <div className="steps-strip">
+                        <div className="step active">
+                            <div className="step-icon"><LayoutDashboard size={18} /></div>
+                            <span>Setup</span>
+                        </div>
+                        <div className="step-arrow">&rsaquo;</div>
+                        <div className="step">
+                            <div className="step-icon"><Mic size={18} /></div>
+                            <span>Interview</span>
+                        </div>
+                        <div className="step-arrow">&rsaquo;</div>
+                        <div className="step">
+                            <div className="step-icon"><ClipboardList size={18} /></div>
+                            <span>Analysis</span>
+                        </div>
+                    </div>
+
+                    {/* Session Guidelines */}
+                    <div style={{ background: 'var(--primary-light)', padding: '16px 20px', borderRadius: '12px', marginBottom: '24px', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
+                        <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--primary)', margin: '0 0 12px 0', fontSize: '15px' }}>
+                            <Info size={16} /> Session Guidelines
+                        </h4>
+                        <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)', fontSize: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <li><strong style={{ color: 'var(--text)' }}>Speak clearly:</strong> The AI transcribes in real-time — no need to rush.</li>
+                            <li><strong style={{ color: 'var(--text)' }}>Find a quiet space:</strong> Background noise reduces transcription accuracy.</li>
+                            <li><strong style={{ color: 'var(--text)' }}>Think out loud:</strong> Share your reasoning, the agent listens to your thought process.</li>
+                        </ul>
+                    </div>
+
+                    <form onSubmit={handleStartInterview}>
+                        <div className="form-grid">
+                            <div>
+                                <label>Full Name</label>
                                 <input
-                                    type="file"
-                                    id="resume-upload"
-                                    className="hidden-input"
-                                    accept=".pdf,.docx,.txt"
-                                    onChange={handleFileChange}
-                                    disabled={isParsing}
+                                    type="text"
+                                    placeholder="Alex Johnson"
+                                    value={formData.name}
+                                    onChange={e => setFormData({ ...formData, name: e.target.value })}
+                                    required
                                 />
-                                <label htmlFor="resume-upload" className="upload-label">
-                                    {isParsing ? (
-                                        <>
-                                            <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-                                            <span>Analyzing your resume...</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Upload className="w-8 h-8 text-blue-500" />
-                                            <div className="upload-text">
-                                                <strong>Click to upload</strong> or drag and drop
-                                                <p>PDF, DOCX or TXT (Max 5MB)</p>
-                                            </div>
-                                        </>
-                                    )}
-                                </label>
-                                {formData.resumeText && !isParsing && (
-                                    <div className="upload-success">
-                                        <CheckCircle2 size={14} /> Content successfully extracted ({formData.resumeText.length} chars)
-                                        <button type="button" onClick={() => setFormData(prev => ({ ...prev, resumeText: '' }))} className="clear-btn">Clear</button>
+                            </div>
+                            <div>
+                                <label>Target Role</label>
+                                {!isOtherRole ? (
+                                    <select
+                                        value={formData.jobTitle}
+                                        onChange={e => e.target.value === 'other' ? setIsOtherRole(true) : setFormData({ ...formData, jobTitle: e.target.value })}
+                                        required
+                                        style={{ background: 'var(--primary-light)' }}
+                                    >
+                                        <option value="" disabled>Select Position</option>
+                                        {ROLES.map(role => <option key={role} value={role}>{role}</option>)}
+                                        <option value="other">Custom...</option>
+                                    </select>
+                                ) : (
+                                    <div style={{ position: 'relative' }}>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Lead Dev"
+                                            value={formData.jobTitle}
+                                            onChange={e => setFormData({ ...formData, jobTitle: e.target.value })}
+                                            autoFocus
+                                        />
+                                        <button type="button" onClick={() => setIsOtherRole(false)} className="input-back-btn">BACK</button>
                                     </div>
                                 )}
                             </div>
-                        ) : (
-                            <>
-                                <textarea
-                                    className="glass-input"
-                                    placeholder="Just paste your experience, skills and project highlights here..."
-                                    value={formData.resumeText}
-                                    onChange={e => setFormData({ ...formData, resumeText: e.target.value })}
-                                    maxLength={4000}
-                                    style={{ 
-                                        minHeight: '140px',
-                                        background: 'transparent',
-                                        borderRadius: '16px',
-                                        padding: '16px',
-                                        border: '1px solid rgba(139, 92, 246, 0.3)',
-                                        fontSize: 14,
-                                        resize: 'none',
-                                        width: '100%',
-                                        outline: 'none',
-                                        color: 'inherit'
-                                    }}
-                                />
-                                <div className="char-counter">{formData.resumeText.length}/4000</div>
-                            </>
-                        )}
-                    </div>
-                </div>
-
-                <div className="config-section" style={{ marginTop: '24px' }}>
-                    <label>Duration & Difficulty</label>
-                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                        <div className="radio-group" style={{ flex: 1 }}>
-                            {["10min", "15min"].map(d => (
-                                <div key={d} className={`radio-btn ${formData.duration === d ? 'active' : ''}`} onClick={() => setFormData({ ...formData, duration: d })}>
-                                    {d === "10min" ? "10 min" : "15 min"}
+                            <div className="form-full">
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                    <label style={{ marginBottom: 0 }}>Resume Content</label>
+                                    <div className="method-toggle">
+                                        <button
+                                            type="button"
+                                            className={resumeMethod === 'text' ? 'active' : ''}
+                                            onClick={() => setResumeMethod('text')}
+                                        >
+                                            <FileText size={14} /> Paste Text
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={resumeMethod === 'file' ? 'active' : ''}
+                                            onClick={() => setResumeMethod('file')}
+                                        >
+                                            <Upload size={14} /> Upload File
+                                        </button>
+                                    </div>
                                 </div>
-                            ))}
-                        </div>
-                        <div className="radio-group" style={{ flex: 1.5 }}>
-                            {['beginner', 'intermediate', 'advanced'].map(d => (
-                                <div key={d} className={`radio-btn ${formData.difficulty === d ? 'active' : ''}`} onClick={() => setFormData({ ...formData, difficulty: d })}>
-                                    <span style={{ textTransform: 'capitalize' }}>{d}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
 
-                <button className="btn-primary-premium" type="submit" style={{ marginTop: '32px', height: '54px', width: '100%', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                    <Play size={18} fill="white" />
-                    Launch Interview
-                </button>
-            </form>
+                                {resumeMethod === 'file' ? (
+                                    <div className={`file-upload-zone premium-zone ${isParsing ? 'parsing' : ''}`}>
+                                        <input
+                                            type="file"
+                                            id="resume-upload"
+                                            className="hidden-input"
+                                            accept=".pdf,.docx,.txt"
+                                            onChange={handleFileChange}
+                                            disabled={isParsing}
+                                        />
+                                        <label htmlFor="resume-upload" className="upload-label">
+                                            {isParsing ? (
+                                                <>
+                                                    <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+                                                    <span>Analyzing your resume...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Upload className="w-8 h-8 text-blue-500" />
+                                                    <div className="upload-text">
+                                                        <strong>Click to upload</strong> or drag and drop
+                                                        <p>PDF, DOCX or TXT (Max 5MB)</p>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </label>
+                                        {formData.resumeText && !isParsing && (
+                                            <div className="upload-success">
+                                                <CheckCircle2 size={14} /> Content successfully extracted ({formData.resumeText.length} chars)
+                                                <button type="button" onClick={() => setFormData(prev => ({ ...prev, resumeText: '' }))} className="clear-btn">Clear</button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <>
+                                        <textarea
+                                            className="glass-input"
+                                            placeholder="Just paste your experience, skills and project highlights here..."
+                                            value={formData.resumeText}
+                                            onChange={e => setFormData({ ...formData, resumeText: e.target.value })}
+                                            maxLength={4000}
+                                            style={{ 
+                                                minHeight: '140px',
+                                                background: 'transparent',
+                                                borderRadius: '16px',
+                                                padding: '16px',
+                                                border: '1px solid rgba(139, 92, 246, 0.3)',
+                                                fontSize: 14,
+                                                resize: 'none',
+                                                width: '100%',
+                                                outline: 'none',
+                                                color: 'inherit'
+                                            }}
+                                        />
+                                        <div className="char-counter">{formData.resumeText.length}/4000</div>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="config-section" style={{ marginTop: '24px' }}>
+                            <label>Duration & Difficulty</label>
+                            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                                <div className="radio-group" style={{ flex: 1 }}>
+                                    {["10min", "15min"].map(d => (
+                                        <div key={d} className={`radio-btn ${formData.duration === d ? 'active' : ''}`} onClick={() => setFormData({ ...formData, duration: d })}>
+                                            {d === "10min" ? "10 min" : "15 min"}
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="radio-group" style={{ flex: 1.5 }}>
+                                    {['beginner', 'intermediate', 'advanced'].map(d => (
+                                        <div key={d} className={`radio-btn ${formData.difficulty === d ? 'active' : ''}`} onClick={() => setFormData({ ...formData, difficulty: d })}>
+                                            <span style={{ textTransform: 'capitalize' }}>{d}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <button className="btn-primary-premium" type="submit" style={{ marginTop: '32px', height: '54px', width: '100%', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                            <Play size={18} fill="white" />
+                            Launch Interview
+                        </button>
+                    </form>
+                </div>
             </div>
-        </div>
-    );
+        );
+    };
 
     const renderConnectingOverlay = () => (
         <div className="connecting-overlay">
@@ -1144,7 +1422,7 @@ const AIInterview: React.FC = () => {
                         {LOADING_STEPS.map((step, i) => (
                             <div key={i} className={`co-step ${visibleSteps > i ? 'co-step-visible' : ''}`}>
                                 <span className="co-step-icon">
-                                    {visibleSteps > i ? '✅' : <span className="co-step-spinner" />}
+                                    {visibleSteps > i ? <CheckCircle2 size={16} color="#10B981" /> : <span className="co-step-spinner" />}
                                 </span>
                                 <span className="co-step-label">{step.icon} {step.label}</span>
                             </div>
@@ -1254,7 +1532,7 @@ const AIInterview: React.FC = () => {
                                     >
                                         {countdown}
                                     </motion.div>
-                                ) : (
+                                ) : state === 'live' ? null : (
                                     <>
                                         <div className="avatar-spinner"></div>
                                         <span>Connecting interviewer...</span>
@@ -1294,14 +1572,14 @@ const AIInterview: React.FC = () => {
 
                     <div className="interview-transcript-col">
                         <div id="self-view-panel" className={isUserSpeaking ? 'user-speaking' : ''}>
-                            <div id="camera-off-msg">📷 Camera off</div>
+                            <div id="camera-off-msg"><CameraOff size={16} style={{ marginRight: 4 }} /> Camera off</div>
                             <video id="self-video" autoPlay playsInline muted style={{ display: 'none', width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}></video>
                             <div id="self-nametag">You</div>
                         </div>
 
                         <div className={`user-viz-row ${isUserSpeaking ? 'listening' : ''}`} style={{ margin: '16px 0 0 0', padding: '12px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
-                            <div className="user-avatar" style={{ transform: 'scale(0.85)' }}>
-                                {micMuted ? <MicOff size={18} color="var(--danger)" /> : <Mic size={18} color="var(--primary)" />}
+                            <div className="user-avatar" style={{ transform: 'scale(0.85)', background: 'transparent', boxShadow: 'none' }}>
+                                {micMuted ? <MicOff size={24} color="var(--danger)" /> : <Mic size={24} color="var(--primary)" />}
                             </div>
                             <div style={{ flex: 1 }}>
                                 <div style={{ fontSize: '0.65rem', fontWeight: '700', color: 'var(--muted)', marginBottom: '4px', letterSpacing: '0.5px' }}>YOUR AUDIO</div>
@@ -1319,15 +1597,17 @@ const AIInterview: React.FC = () => {
                             </div>
                         </div>
 
-                        <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
-                            <button className={`cam-btn ${cameraEnabled ? 'on' : 'off'}`} style={{ flex: 1 }} onClick={toggleCamera}>
-                                {cameraEnabled ? '📷 Camera On' : '📷 Camera Off'}
-                            </button>
-                            <button className={`mic-btn ${micMuted ? 'off' : 'on'}`} style={{ flex: 1, padding: '7px 14px', fontSize: '12px' }} onClick={toggleMic}>
-                                <div className="mic-dot" style={{ width: '6px', height: '6px' }}></div>
-                                <span>{micMuted ? 'Unmute' : 'Mute'}</span>
-                            </button>
-                        </div>
+                        {!isAssessmentMode && (
+                            <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
+                                <button className={`cam-btn ${cameraEnabled ? 'on' : 'off'}`} style={{ flex: 1 }} onClick={toggleCamera}>
+                                    {cameraEnabled ? <><Camera size={14} style={{ marginRight: 4 }} /> Camera On</> : <><CameraOff size={14} style={{ marginRight: 4 }} /> Camera Off</>}
+                                </button>
+                                <button className={`mic-btn ${micMuted ? 'off' : 'on'}`} style={{ flex: 1, padding: '7px 14px', fontSize: '12px' }} onClick={toggleMic}>
+                                    <div className="mic-dot" style={{ width: '6px', height: '6px' }}></div>
+                                    <span>{micMuted ? 'Unmute' : 'Mute'}</span>
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -1373,10 +1653,10 @@ const AIInterview: React.FC = () => {
                 </div>
 
                 <div className="controls" style={{ marginTop: '32px', borderTop: '1px solid var(--border)', paddingTop: '20px' }}>
-                    <button className="btn btn-outline" style={{ border: 'none', color: 'var(--muted)' }} onClick={handleLeave}>
+                    <button className="btn btn-outline" style={{ border: 'none', color: 'var(--muted)' }} onClick={handleAbort}>
                         <Pause size={18} /> Exit Session
                     </button>
-                    <button className="btn btn-danger" onClick={handleLeave}>
+                    <button className="btn btn-danger" onClick={handleFinish}>
                         <Square size={18} fill="white" /> End Interview
                     </button>
                 </div>
@@ -1388,7 +1668,24 @@ const AIInterview: React.FC = () => {
     );
 
     const renderEvaluation = () => {
-        if (!evalData) return <div className="card">Loading evaluation...</div>;
+        if (!evalData) return (
+            <div className="card" style={{ textAlign: 'center', padding: '60px' }}>
+                <div style={{ fontSize: '3rem', marginBottom: '24px', display: 'flex', justifyContent: 'center' }}><Bot size={64} /></div>
+                <h2 style={{ marginBottom: '12px' }}>Finalizing Assessment...</h2>
+                <p style={{ color: 'var(--muted)', marginBottom: '32px' }}>We're double-checking the results. If this persists, please try starting a new session.</p>
+                <div className="controls" style={{ justifyContent: 'center' }}>
+                     <button className="btn btn-outline" onClick={restartInterview}>
+                        <RotateCcw size={18} /> New Session
+                    </button>
+                    {onPipelineComplete && (
+                        <button className="btn btn-primary" onClick={() => onPipelineComplete(0)}>
+                            <CheckCircle2 size={18} /> Forced Complete
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+        
         const overall = evalData.overall_evaluation;
         const score = overall?.final_score || 0;
         const hireLabel = overall?.hire_readiness_label || "Assessment Complete";
@@ -1396,29 +1693,44 @@ const AIInterview: React.FC = () => {
         return (
             <div className="card" style={{ padding: '0', overflow: 'hidden' }}>
                 <div style={{ background: 'linear-gradient(135deg, var(--primary), var(--secondary))', padding: '40px 24px', color: 'white', textAlign: 'center' }}>
+                    {(answeredCount / (totalQuestions || 8)) < 0.5 && (
+                        <motion.div 
+                            initial={{ opacity: 0, y: -20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            style={{ 
+                                background: 'rgba(255, 255, 255, 0.15)', 
+                                backdropFilter: 'blur(10px)',
+                                border: '1px solid rgba(255,255,255,0.3)',
+                                padding: '8px 16px',
+                                borderRadius: '12px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                marginBottom: '24px',
+                                fontSize: '0.85rem',
+                                fontWeight: '700'
+                            }}
+                        >
+                            <AlertCircle size={14} /> WARNING: INCOMPLETE SESSION (LOW COVERAGE)
+                        </motion.div>
+                    )}
                     <h2 style={{ fontSize: '2rem', marginBottom: '8px' }}>Interview Performance Report</h2>
                     <p style={{ opacity: 0.9 }}>{formData.jobTitle} &middot; {formData.name}</p>
 
-                    <div style={{ marginTop: '30px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '40px' }}>
-                        <div className="eval-score-wrap">
-                            <svg className="eval-ring" viewBox="0 0 120 120">
-                                <circle className="eval-ring-bg" cx="60" cy="60" r="50" style={{ stroke: 'rgba(255,255,255,0.2)' }} />
-                                <motion.circle
-                                    className="eval-ring-fill"
-                                    cx="60" cy="60" r="50"
-                                    strokeDasharray="314"
-                                    initial={{ strokeDashoffset: 314 }}
-                                    animate={{ strokeDashoffset: 314 - (314 * score) / 10 }}
-                                    transition={{ duration: 1.5, ease: 'easeOut' }}
-                                    style={{ stroke: '#fff' }}
-                                />
-                            </svg>
-                            <div className="eval-score-center" style={{ color: 'white' }}>
-                                <div className="eval-score-num">{score}</div>
-                                <div className="eval-score-label">OVERALL</div>
+                    {!isAssessmentMode && (
+                        <div style={{ marginTop: '26px', display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+                            <div style={{ fontSize: '2.8rem', fontWeight: '900', lineHeight: 1 }}>
+                                {Math.round(score)}
+                                <span style={{ fontSize: '1.1rem', fontWeight: '600', opacity: 0.85, marginLeft: '4px' }}>/1000</span>
+                            </div>
+                            <div style={{ fontSize: '0.85rem', opacity: 0.85, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                                Interview Score
                             </div>
                         </div>
-                        <div style={{ textAlign: 'left' }}>
+                    )}
+
+                    <div style={{ marginTop: '30px', display: 'flex', justifyContent: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
                             <div className="badge" style={{ background: 'white', color: 'var(--primary)', marginBottom: '12px' }}>{hireLabel}</div>
                             <div style={{ fontSize: '1.2rem', fontWeight: '700' }}>{overall?.verdict}</div>
                         </div>
@@ -1432,31 +1744,6 @@ const AIInterview: React.FC = () => {
                             <span style={{ fontWeight: '700' }}>Executive Summary</span>
                         </div>
                         <p style={{ lineHeight: 1.7, color: 'var(--text)' }}>{evalData.final_feedback?.summary}</p>
-                    </div>
-
-                    <div style={{ marginTop: '40px' }}>
-                        <div className="eval-section-title">
-                            <LayoutDashboard size={18} style={{ marginRight: '8px' }} /> Skill Assessment
-                        </div>
-                        <div className="skill-grid">
-                            {evalData.skill_assessment && Object.entries(evalData.skill_assessment).map(([name, info]: [string, any]) => (
-                                <div key={name} className="skill-card">
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                        <span style={{ fontWeight: '700', textTransform: 'capitalize' }}>{name.replace(/_/g, ' ')}</span>
-                                        <span style={{ color: 'var(--primary)', fontWeight: '700' }}>{info.score}/10</span>
-                                    </div>
-                                    <div className="progress-bar" style={{ height: '8px' }}>
-                                        <motion.div
-                                            className="progress-fill"
-                                            initial={{ width: 0 }}
-                                            animate={{ width: `${info.score * 10}%` }}
-                                            style={{ background: info.score < 5 ? 'var(--coral)' : info.score < 8 ? 'var(--peach)' : 'var(--mint)' }}
-                                        />
-                                    </div>
-                                    {info.notes && <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: '8px', lineHeight: 1.4 }}>{info.notes}</p>}
-                                </div>
-                            ))}
-                        </div>
                     </div>
 
                     <div className="form-grid" style={{ marginTop: '40px' }}>
@@ -1479,9 +1766,15 @@ const AIInterview: React.FC = () => {
                     </div>
 
                     <div className="controls" style={{ marginTop: '48px', justifyContent: 'center', gap: '16px' }}>
-                        <button className="btn btn-primary" onClick={restartInterview}>
-                            <RotateCcw size={18} /> New Session
-                        </button>
+                        {onPipelineComplete ? (
+                            <button className="btn btn-primary" onClick={() => onPipelineComplete(score)}>
+                                <CheckCircle2 size={18} /> Complete Assessment
+                            </button>
+                        ) : (
+                            <button className="btn btn-primary" onClick={restartInterview}>
+                                <RotateCcw size={18} /> New Session
+                            </button>
+                        )}
                         <button className="btn btn-outline" onClick={() => window.print()}>
                             <Download size={18} /> Export Analysis
                         </button>
@@ -1491,49 +1784,68 @@ const AIInterview: React.FC = () => {
         );
     };
 
-    const renderPendingEval = () => (
-        <div className="card pending-eval-card" style={{ textAlign: 'center', padding: '60px', position: 'relative', overflow: 'hidden' }}>
-            <div className="synthesis-scan-bar"></div>
-            
-            <motion.div
-                animate={{ 
-                    y: [0, -10, 0],
-                    rotate: [0, 5, -5, 0]
-                }}
-                transition={{ duration: 4, repeat: Infinity }}
-                style={{ fontSize: '4rem', marginBottom: '24px', display: 'inline-block' }}
-            >
-                📑
-            </motion.div>
-            
-            <h2 style={{ marginBottom: '12px', fontSize: '1.8rem' }}>Synthesizing Your Report</h2>
-            <p style={{ color: 'var(--muted)', maxWidth: '450px', margin: '0 auto', lineHeight: 1.6, fontSize: '1.05rem' }}>
-                We are analyzing your patterns, communication style, and technical depth to generate a comprehensive 360° feedback report.
+    const renderPendingEval = () => {
+        return (
+            <div className="card pending-eval-card" style={{ textAlign: 'center', padding: '60px', position: 'relative', overflow: 'hidden' }}>
+                <div className="synthesis-scan-bar"></div>
+
+                <motion.div
+                    animate={{
+                        y: [0, -10, 0],
+                        rotate: [0, 5, -5, 0]
+                    }}
+                    transition={{ duration: 4, repeat: Infinity }}
+                    style={{ fontSize: '4rem', marginBottom: '24px', display: 'inline-block' }}
+                >
+                    <ClipboardList size={48} color="var(--primary)" />
+                </motion.div>
+
+                <h2 style={{ marginBottom: '12px', fontSize: '1.8rem' }}>Synthesizing Your Report</h2>
+                <p style={{ color: 'var(--muted)', maxWidth: '450px', margin: '0 auto', lineHeight: 1.6, fontSize: '1.05rem' }}>
+                    We are analyzing your patterns, communication style, and technical depth to generate a comprehensive 360° feedback report.
+                </p>
+
+                <div className="synthesis-progress-container">
+                    <div className="synthesis-progress-track">
+                        <motion.div
+                            className="synthesis-progress-fill"
+                            animate={{ width: ['0%', '95%'] }}
+                            transition={{ duration: 15, ease: 'linear' }}
+                        />
+                    </div>
+                    <div className="synthesis-status">
+                        <motion.span
+                            animate={{ opacity: [0, 1, 0] }}
+                            transition={{ duration: 2, repeat: Infinity }}
+                        >
+                            Crunching interview data...
+                        </motion.span>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const renderErrorState = () => (
+        <div className="card" style={{ textAlign: 'center', padding: '56px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+                <AlertCircle size={44} color="var(--color-danger, #ef4444)" />
+            </div>
+            <h2 style={{ marginBottom: '10px' }}>Evaluation Failed</h2>
+            <p style={{ color: 'var(--muted)', marginBottom: '24px' }}>
+                The interview scoring service failed to produce a valid assessment. No fallback score was generated.
             </p>
-            
-            <div className="synthesis-progress-container">
-                <div className="synthesis-progress-track">
-                    <motion.div 
-                        className="synthesis-progress-fill"
-                        animate={{ width: ['0%', '95%'] }}
-                        transition={{ duration: 15, ease: "linear" }}
-                    />
-                </div>
-                <div className="synthesis-status">
-                    <motion.span
-                        animate={{ opacity: [0, 1, 0] }}
-                        transition={{ duration: 2, repeat: Infinity }}
-                    >
-                        Crunching interview data...
-                    </motion.span>
-                </div>
+            <div className="controls" style={{ justifyContent: 'center' }}>
+                <button className="btn btn-outline" onClick={restartInterview}>
+                    <RotateCcw size={18} /> Retry Interview
+                </button>
             </div>
         </div>
     );
 
 
     return (
-        <div className="ai-interview-container">
+        <div className="ai-interview-container" style={{ overflowX: 'hidden' }}>
             <AnimatePresence>
                 {state === 'connecting' && (
                     <motion.div
@@ -1607,6 +1919,16 @@ const AIInterview: React.FC = () => {
                                 transition={{ duration: 0.6, type: 'spring' }}
                             >
                                 {renderEvaluation()}
+                            </motion.div>
+                        )}
+
+                        {state === 'error' && (
+                            <motion.div
+                                key="error"
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                            >
+                                {renderErrorState()}
                             </motion.div>
                         )}
                     </AnimatePresence>

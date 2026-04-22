@@ -154,7 +154,10 @@ def _score_content_quality(facts: Dict[str, Any], resume_text: str) -> Dict:
     format_reward = 0.0
     if content.get("uses_bullet_points", False): format_reward += 30.0
     if len(sections) >= 4: format_reward += 20.0
-    if not facts.get("formatting_issues"): format_reward += 20.0
+    
+    # Only reward 'no issues' if we actually found sections (prevents 165 score on empty data)
+    if sections and not facts.get("formatting_issues"): 
+        format_reward += 20.0
     
     # Deductions for specific issues
     for issue in facts.get("formatting_issues", [])[:3]:
@@ -308,7 +311,8 @@ def _score_jd_alignment(facts: Dict[str, Any], job_description: Optional[str]) -
     total_reqs = len(reqs_met) + len(reqs_missing)
     
     # --- Match Breadth (0-150 points) ---
-    match_pct = (len(reqs_met) / total_reqs * 100) if total_reqs > 0 else 30
+    # Default to 0% if no requirements found (prevents 165 score on empty data)
+    match_pct = (len(reqs_met) / total_reqs * 100) if total_reqs > 0 else 0
     req_score = (match_pct / 100) * 150.0
     
     # --- Critical Gap Penalty (0-100 points) ---
@@ -319,7 +323,13 @@ def _score_jd_alignment(facts: Dict[str, Any], job_description: Optional[str]) -
     
     # Gaps represent 'Missing non-negotiables'
     gap_penalty = (high_gaps * 25.0) + (med_gaps * 10.0)
-    gap_score = max(0.0, 100.0 - gap_penalty)
+    
+    # If no skills OR experience found, we cannot assume 'No Gaps'
+    has_core_data = len(facts.get("extracted_skills", [])) > 0 or len(facts.get("experience_evidence", {}).get("titles", [])) > 0
+    if not has_core_data:
+        gap_score = 0.0 # No data = no gap score (prevents 165 score)
+    else:
+        gap_score = max(0.0, 100.0 - gap_penalty)
     
     details["match_percentage"] = round(match_pct)
     details["breadth_score"] = round(req_score, 1)

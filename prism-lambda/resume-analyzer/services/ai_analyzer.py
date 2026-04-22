@@ -426,7 +426,13 @@ RESPOND WITH THIS JSON:
                     "suggestion": f"LLM extraction failed. Error: {error_msg}"
                 }
             ],
-            "summary": "LLM extraction failed. Scores computed from rule-based analysis only."
+            "summary": {
+                "verdict": "ANALYSIS FAILED",
+                "strengths": "None detected",
+                "critical_gaps": "Extraction Error",
+                "next_steps": "Check API connection or provider (Groq/Ollama)",
+                "bottom_line": f"LLM extraction failed: {error_msg}"
+            }
         }
     
     async def extract_skills_only(self, resume_text: str) -> List[Dict[str, str]]:

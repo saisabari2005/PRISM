@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+﻿import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList } from 'recharts';
 import {
     FileText,
@@ -27,7 +27,8 @@ import * as XLSX from 'xlsx';
 import NavBar from '../components/NavBar';
 import ScoreCard, { getInterpolatedScoreColor } from '../components/ScoreCard';
 
-import { getAnalytics, getStudentProfile, getAllStudents, deleteUser, getAllHods, getGlobalRankings, createHod } from '../api/admin';
+import { getAnalytics, getStudentProfile, getAllStudents, deleteUser, getAllHods, getGlobalRankings, createHod, getPrismSessions } from '../api/admin';
+import type { PrismSessionRecord } from '../api/admin';
 import { getConfig } from '../api/client';
 import type { Analytics, AnalyticsFilters, StudentListItem, HodListItem, RankedStudent } from '../api/admin';
 import type { StudentProfile } from '../api/student';
@@ -42,9 +43,39 @@ import UserAvatar from '../components/UserAvatar';
 
 type Tab = 'overview' | 'students' | 'hods' | 'feed' | 'settings' | 'analytics' | 'departments' | 'domains';
 
-function scoreColor(s: number) {
-    return getInterpolatedScoreColor(s).hex;
-}
+
+
+const scoreColor = (s: number) =>
+    s >= 75 ? 'var(--color-success)' :
+        s >= 50 ? 'var(--color-primary)' :
+            s >= 35 ? 'var(--color-warning)' :
+                'var(--color-error)';
+
+const renderAiContent = (val: any): React.ReactNode => {
+    if (!val) return null;
+    if (typeof val === 'string') return val;
+    if (Array.isArray(val)) {
+        return (
+            <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
+                {val.map((item, i) => <li key={i}>{renderAiContent(item)}</li>)}
+            </ul>
+        );
+    }
+    if (typeof val === 'object') {
+        // Handle specific action/plan objects
+        if (val.priority && val.area && val.action) {
+            return (
+                <div style={{ marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: val.priority === 'High' ? '#fee2e2' : '#fef3c7', color: val.priority === 'High' ? '#b91c1c' : '#92400e', marginRight: 8, fontWeight: 700 }}>{val.priority}</span>
+                    <strong>{val.area}</strong>: {val.action}
+                </div>
+            );
+        }
+        // Fallback for other objects
+        return JSON.stringify(val);
+    }
+    return String(val);
+};
 
 export default function AdminDashboard() {
 
@@ -52,6 +83,14 @@ export default function AdminDashboard() {
     const [analytics, setAnalytics] = useState<Analytics | null>(null);
     const [analyticsErr, setAnalyticsErr] = useState('');
     const [analyticsLoading, setAnalyticsLoading] = useState(true);
+
+    // Reset to top whenever a new sidebar tab is selected.
+    useEffect(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document
+            .querySelectorAll<HTMLElement>('.content-area, .adm-main, .adm-page-content')
+            .forEach((el) => el.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    }, [tab]);
 
     const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
     const [domains, setDomains] = useState<{ id: string; name: string }[]>([]);
@@ -93,7 +132,7 @@ export default function AdminDashboard() {
     const [isDeletingDomain, setIsDeletingDomain] = useState(false);
     const [domainDeleteConfirm, setDomainDeleteConfirm] = useState('');
     const [domainDeleteChecks, setDomainDeleteChecks] = useState({ c1: false, c2: false });
- 
+
     // HOD Management State
     const [showAddHod, setShowAddHod] = useState(false);
     const [targetDeptForHod, setTargetDeptForHod] = useState('');
@@ -109,7 +148,21 @@ export default function AdminDashboard() {
     const [studentsViewMode, setStudentsViewMode] = useState<'student' | 'database'>('student');
     const [globalScoreMap, setGlobalScoreMap] = useState<Record<string, string>>({});
     const [, setGlobalDomainMap] = useState<Record<string, string>>({});
- 
+    const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+
+    const [prismSessions, setPrismSessions] = useState<PrismSessionRecord[]>([]);
+    const [sessionsLoading, setSessionsLoading] = useState(false);
+
+    const recentSessionsByDomain = useMemo(() => {
+        const map: Record<string, PrismSessionRecord> = {};
+        [...prismSessions]
+            .sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime())
+            .forEach(s => {
+                if (!map[s.domain]) map[s.domain] = s;
+            });
+        return Object.values(map);
+    }, [prismSessions]);
+
     // Always reset HOD form when modal is opened
     useEffect(() => {
         if (showAddHod) {
@@ -119,7 +172,7 @@ export default function AdminDashboard() {
         }
     }, [showAddHod]);
 
-    // ── Load analytics ──────────────────────────────────────────────────
+    // â”€â”€ Load analytics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const loadAnalytics = useCallback(async (filters?: AnalyticsFilters) => {
         setAnalyticsLoading(true);
         setAnalyticsErr('');
@@ -151,7 +204,7 @@ export default function AdminDashboard() {
                         if (s.avatar_url) aMap[s.user_id] = s.avatar_url;
                         if (s.streak_count !== undefined) sMap[s.user_id] = s.streak_count;
                         if (s.show_game_badge !== undefined) bMap[s.user_id] = s.show_game_badge;
-                        
+
                         if (s.prism_score !== undefined && s.prism_score !== null) {
                             const dName = domainId || s.domain_id || 'Global';
                             const scoreVal = Number(s.prism_score);
@@ -163,7 +216,7 @@ export default function AdminDashboard() {
                                 }
                             }
                         }
-                        
+
                         if (s.domain_id && !domainMap[s.user_id]) {
                             domainMap[s.user_id] = s.domain_id;
                         }
@@ -172,7 +225,7 @@ export default function AdminDashboard() {
 
                 processList(globalData.students || []);
                 processList(analyticsData.students || []);
-                
+
                 // Aggregate from all domains' top students to get comprehensive score map
                 analyticsData.domain_wise_average_prism?.forEach((d: any) => {
                     processList(d.top_students || [], d.domain_id);
@@ -226,7 +279,7 @@ export default function AdminDashboard() {
 
 
 
-    // ── Student profile (inline in overview) ───────────────────────────
+    // â”€â”€ Student profile (inline in overview) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const [selectedProfile, setSelectedProfile] = useState<StudentProfile | null>(null);
     const [profileLoading, setProfileLoading] = useState(false);
     const [profileErr, setProfileErr] = useState('');
@@ -294,7 +347,24 @@ export default function AdminDashboard() {
         setDeleteMsg(null);
         setUserDeleteChecks({ c1: false, c2: false });
         try {
-            setSelectedProfile(await getStudentProfile(userId));
+            const profile = await getStudentProfile(userId);
+            setSelectedProfile(profile);
+
+            // Fetch PRISM session history if it's a student
+            if (profile.role === 'STUDENT' && profile.reg_no) {
+                setSessionsLoading(true);
+                try {
+                    const sessions = await getPrismSessions(profile.reg_no, false);
+                    setPrismSessions(sessions);
+                } catch (err: any) {
+                    console.error("Failed to fetch PRISM sessions:", err);
+                    setProfileErr(err.response?.data?.message || "Failed to fetch assessment history. Check AWS Lambda logs.");
+                } finally {
+                    setSessionsLoading(false);
+                }
+            } else {
+                setPrismSessions([]);
+            }
         } catch (e: any) {
             setProfileErr(e?.response?.data?.message ?? 'Failed to load profile');
         } finally {
@@ -306,7 +376,7 @@ export default function AdminDashboard() {
         setStudentsLoading(true);
         try {
             const data = await getAllStudents();
-            const sortedStudents = [...(data.students || [])].sort((a: any, b: any) => 
+            const sortedStudents = [...(data.students || [])].sort((a: any, b: any) =>
                 (a.full_name || '').localeCompare(b.full_name || '')
             );
             setAllStudents(sortedStudents);
@@ -357,7 +427,7 @@ export default function AdminDashboard() {
 
 
 
-    // ── Config Management: Departments ──────────────────────────────────
+    // â”€â”€ Config Management: Departments â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async function handleAddDepartment(e: React.FormEvent) {
         e.preventDefault();
         if (!newDeptForm.id.trim() || !newDeptForm.name.trim()) {
@@ -408,7 +478,7 @@ export default function AdminDashboard() {
         }
     }
 
-    // ── Config Management: Domains ──────────────────────────────────────
+    // â”€â”€ Config Management: Domains â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async function handleAddDomain(e: React.FormEvent) {
         e.preventDefault();
         if (!newDomainForm.id.trim() || !newDomainForm.name.trim()) {
@@ -453,8 +523,8 @@ export default function AdminDashboard() {
             setIsDeletingDomain(false);
         }
     }
- 
-    // ── Create HOD ──────────────────────────────────────────────────────
+
+    // â”€â”€ Create HOD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const handleAddHod = async (e: React.FormEvent) => {
         e.preventDefault();
         setHodMsg(null);
@@ -480,9 +550,9 @@ export default function AdminDashboard() {
             setIsAddingHod(false);
         }
     };
-    
 
-    // ── User Management (Delete HOD/Student) ─────────────────────────
+
+    // â”€â”€ User Management (Delete HOD/Student) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const handleDeleteUser = useCallback(async () => {
         if (!selectedProfile) return;
         setDeleting(true);
@@ -616,8 +686,8 @@ export default function AdminDashboard() {
 
         // 2. Filter by search query and enforce alphabetical sort
         const filtered = (studentsSearch.trim()
-            ? deptFiltered.filter(s => 
-                (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) || 
+            ? deptFiltered.filter(s =>
+                (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                 (s.reg_no || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                 (s.email || '').toLowerCase().includes(studentsSearch.toLowerCase())
             )
@@ -625,40 +695,43 @@ export default function AdminDashboard() {
         if (filtered.length === 0) return;
 
         // Prepare data for Excel with all 30+ columns
-        const exportData = filtered.map((s, idx) => ({
-            'S.No': idx + 1,
-            'Full Name': s.full_name,
-            'PRISM Scores': globalScoreMap[s.user_id] || '—',
-            'Registration No': s.reg_no,
-            'Email Address': s.email,
-            'Phone Number': s.phone || '—',
-            'Date of Birth': s.date_of_birth || '—',
-            'Gender': s.gender || '—',
-            'Blood Group': s.blood_group || '—',
-            'Address': s.address || '—',
-            'City': s.city || '—',
-            'State': s.state || '—',
-            'Pincode': s.pincode || '—',
-            'Father Name': s.father_name || '—',
-            'Mother Name': s.mother_name || '—',
-            'Parent Phone': s.parent_phone || '—',
-            'Department': s.department_id,
-            'Year': s.year_of_study || '—',
-            'Semester': s.semester || '—',
-            'Current CGPA': s.current_cgpa || '—',
-            '10th %': s.tenth_percentage || '—',
-            '12th %': s.twelfth_percentage || '—',
-            'Diploma %': s.diploma_percentage || '—',
-            'Backlogs': s.backlogs ?? '0',
-            'Skills': s.skills || '—',
-            'LinkedIn': s.linkedin_url || '—',
-            'GitHub': s.github_url || '—',
-            'Portfolio': s.portfolio_url || '—',
-            'Bio': s.bio || '—',
-            'Placement Status': s.placement_status || 'Unplaced',
-            'Willing for Placement': s.placement_willing ? 'YES' : 'NO',
-            'Created At': s.created_at?.split('T')[0] ?? '—'
-        }));
+        const exportData = filtered.map((s, idx) => {
+            const pScores = globalScoreMap[s.user_id] || '---';
+            return {
+                'S.No': idx + 1,
+                'Full Name': s.full_name,
+                'Registration No': s.reg_no,
+                'Email Address': s.email,
+                'Phone Number': s.phone || '---',
+                'Date of Birth': s.date_of_birth || '---',
+                'Gender': s.gender || '---',
+                'Blood Group': s.blood_group || '---',
+                'Address': s.address || '---',
+                'City': s.city || '---',
+                'State': s.state || '---',
+                'Pincode': s.pincode || '---',
+                'Father Name': s.father_name || '---',
+                'Mother Name': s.mother_name || '---',
+                'Parent Phone': s.parent_phone || '---',
+                'Department': s.department_id,
+                'Year': s.year_of_study || '---',
+                'Semester': s.semester || '---',
+                'Current CGPA': s.current_cgpa || '---',
+                'PRISM Score': pScores, // Ensure it's explicitly included
+                '10th %': s.tenth_percentage || '---',
+                '12th %': s.twelfth_percentage || '---',
+                'Diploma %': s.diploma_percentage || '---',
+                'Backlogs': s.backlogs ?? '0',
+                'Skills': s.skills || '---',
+                'LinkedIn': s.linkedin_url || '---',
+                'GitHub': s.github_url || '---',
+                'Portfolio': s.portfolio_url || '---',
+                'Bio': s.bio || '---',
+                'Placement Status': s.placement_status || 'Unplaced',
+                'Willing for Placement': s.placement_willing ? 'YES' : 'NO',
+                'Created At': s.created_at?.split('T')[0] ?? '---'
+            };
+        });
 
         const ws = XLSX.utils.json_to_sheet(exportData);
         const wb = XLSX.utils.book_new();
@@ -753,16 +826,16 @@ export default function AdminDashboard() {
                         </div>
                     )}
 
-                    {/* ═══════ SETTINGS TAB ═══════ */}
+                    {/* â•â•â•â•â•â•â• SETTINGS TAB â•â•â•â•â•â•â• */}
                     {tab === 'settings' && <SettingsTab />}
 
-                    {/* ═══════ OVERVIEW TAB ═══════ */}
+                    {/* â•â•â•â•â•â•â• OVERVIEW TAB â•â•â•â•â•â•â• */}
                     {tab === 'overview' && (
                         <div className="adm-panel">
                             {analyticsErr && (
                                 <div className="status-banner status-err" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                                     <span>{analyticsErr}</span>
-                                    <button onClick={() => setAnalyticsErr('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                    <button onClick={() => setAnalyticsErr('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                                 </div>
                             )}
 
@@ -871,7 +944,7 @@ export default function AdminDashboard() {
                                 {/* Search */}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 180 }}>
                                     <label style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600 }}>Search (name / reg no)</label>
-                                    <input className="input" type="text" placeholder="Search by name or reg no…"
+                                    <input className="input" type="text" placeholder="Search by name or reg no"
                                         value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
                                 </div>
                                 {/* Apply + Reset */}
@@ -905,8 +978,8 @@ export default function AdminDashboard() {
                                     <div className="adm-section-header">
                                         <h2><ClipboardList size={22} style={{ verticalAlign: 'text-bottom', marginRight: 8, color: 'var(--color-primary)' }} /> Students Ranking ({analytics.students.length} results)</h2>
                                         <div style={{ display: 'flex', gap: 8 }}>
-                                            <button 
-                                                className="btn-outline btn-sm" 
+                                            <button
+                                                className="btn-outline btn-sm"
                                                 onClick={handleExportExcel}
                                                 disabled={displayedRankingStr.length === 0}
                                                 title="Export to Excel"
@@ -965,7 +1038,12 @@ export default function AdminDashboard() {
                                                                 <span className="podium-dept" style={{ fontSize: 10 }}>{s.domain_id}</span>
                                                             </td>
                                                             <td style={{ textAlign: 'right' }}>
-                                                                <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}15`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}30`, padding: '6px 12px', borderRadius: '10px', fontWeight: 800 }}>
+                                                                <span style={{
+                                                                    fontSize: '16px',
+                                                                    fontWeight: 900,
+                                                                    color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                    display: 'inline-block'
+                                                                }}>
                                                                     {s.prism_score.toFixed(1)}
                                                                 </span>
                                                             </td>
@@ -1131,7 +1209,7 @@ export default function AdminDashboard() {
                                                     {deptMsg && (
                                                         <div className={`status-banner ${deptMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                             <span>{deptMsg.msg}</span>
-                                                            <button onClick={() => setDeptMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                                            <button onClick={() => setDeptMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                                                         </div>
                                                     )}
 
@@ -1185,8 +1263,8 @@ export default function AdminDashboard() {
                                         {selectedDept && (
                                             <div className="card" style={{ padding: 20, marginTop: 16 }}>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                                                    <h3 style={{ margin: 0, fontSize: 16 }}><Users size={18} style={{ verticalAlign: 'text-bottom', marginRight: 8, color: 'var(--color-primary)' }} /> HODs — {selectedDept}</h3>
-                                                    <button className="btn-outline btn-sm" onClick={() => setSelectedDept(null)}>✕ Close</button>
+                                                    <h3 style={{ margin: 0, fontSize: 16 }}><Users size={18} style={{ verticalAlign: 'text-bottom', marginRight: 8, color: 'var(--color-primary)' }} /> HODs --- {selectedDept}</h3>
+                                                    <button className="btn-outline btn-sm" onClick={() => setSelectedDept(null)}>X Close</button>
                                                 </div>
                                                 {(() => {
                                                     const deptHods = hodList.filter(h => h.department_id === selectedDept);
@@ -1205,7 +1283,7 @@ export default function AdminDashboard() {
                                                                                 </div>
                                                                             </td>
                                                                             <td style={{ fontSize: 13, color: '#64748b' }}>{h.email}</td>
-                                                                            <td style={{ fontSize: 12, color: '#94a3b8' }}>{h.created_at?.split('T')[0] ?? '—'}</td>
+                                                                            <td style={{ fontSize: 12, color: '#94a3b8' }}>{h.created_at?.split('T')[0] ?? '---'}</td>
                                                                             <td>
                                                                                 <div style={{ display: 'flex', gap: 6, position: 'relative' }}>
                                                                                     <button
@@ -1254,14 +1332,14 @@ export default function AdminDashboard() {
                                                         />
                                                     </div>
                                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                                        <button 
-                                                            className="btn-outline btn-sm" 
+                                                        <button
+                                                            className="btn-outline btn-sm"
                                                             onClick={handleDeptExportExcel}
                                                             title="Export to Excel"
                                                         >
                                                             <Download size={14} style={{ marginRight: 6 }} /> Export
                                                         </button>
-                                                        <button className="btn-outline btn-sm" onClick={() => { setSelectedDept(null); setDeptSearch(''); }}>✕ Close</button>
+                                                        <button className="btn-outline btn-sm" onClick={() => { setSelectedDept(null); setDeptSearch(''); }}>X Close</button>
                                                     </div>
                                                 </div>
                                                 <div className="table-wrapper" style={{ maxHeight: 300, overflowY: 'auto' }}>
@@ -1302,7 +1380,12 @@ export default function AdminDashboard() {
                                                                                         <span className="podium-dept" style={{ fontSize: 11 }}>{s.domain_id}</span>
                                                                                     </td>
                                                                                     <td style={{ padding: '12px 16px' }}>
-                                                                                        <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}18`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}40` }}>
+                                                                                        <span style={{
+                                                                                            fontSize: '15px',
+                                                                                            fontWeight: 900,
+                                                                                            color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                                            display: 'inline-block'
+                                                                                        }}>
                                                                                             {Number(s.prism_score).toFixed(1)}
                                                                                         </span>
                                                                                     </td>
@@ -1367,7 +1450,7 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
 
-                                    {/* ── Domains List ── */}
+                                    {/* â”€â”€ Domains List â”€â”€ */}
                                     <div id="domains-section" ref={domainRef} style={{ scrollMarginTop: 80 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 12 }}>
                                             <div>
@@ -1481,7 +1564,7 @@ export default function AdminDashboard() {
                                                     {domainMsg && (
                                                         <div className={`status-banner ${domainMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                             <span>{domainMsg.msg}</span>
-                                                            <button onClick={() => setDomainMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                                            <button onClick={() => setDomainMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                                                         </div>
                                                     )}
 
@@ -1549,14 +1632,14 @@ export default function AdminDashboard() {
                                                         />
                                                     </div>
                                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                                        <button 
-                                                            className="btn-outline btn-sm" 
+                                                        <button
+                                                            className="btn-outline btn-sm"
                                                             onClick={handleDomainExportExcel}
                                                             title="Export to Excel"
                                                         >
                                                             <Download size={14} style={{ marginRight: 6 }} /> Export
                                                         </button>
-                                                        <button className="btn-outline btn-sm" onClick={() => { setSelectedDomain(null); setDomainSearch(''); }}>✕ Close</button>
+                                                        <button className="btn-outline btn-sm" onClick={() => { setSelectedDomain(null); setDomainSearch(''); }}>X Close</button>
                                                     </div>
                                                 </div>
                                                 <div className="table-wrapper" style={{ maxHeight: 300, overflowY: 'auto' }}>
@@ -1597,7 +1680,12 @@ export default function AdminDashboard() {
                                                                                     <td className="mono" style={{ padding: '12px 16px' }}>{s.reg_no}</td>
                                                                                     <td className="mono" style={{ padding: '12px 16px' }}>{s.department_id}</td>
                                                                                     <td style={{ padding: '12px 16px' }}>
-                                                                                        <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}18`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}40` }}>
+                                                                                        <span style={{
+                                                                                            fontSize: '15px',
+                                                                                            fontWeight: 900,
+                                                                                            color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                                            display: 'inline-block'
+                                                                                        }}>
                                                                                             {Number(s.prism_score).toFixed(1)}
                                                                                         </span>
                                                                                     </td>
@@ -1664,12 +1752,12 @@ export default function AdminDashboard() {
                             )}
                         </div>
                     )}
-                    {/* ═══════ CREATE HOD TAB REMOVED ═══════ */}
+                    {/* â•â•â•â•â•â•â• CREATE HOD TAB REMOVED â•â•â•â•â•â•â• */}
 
-                    {/* ═══════ FEED / ANNOUNCEMENTS TAB ═══════ */}
+                    {/* â•â•â•â•â•â•â• FEED / ANNOUNCEMENTS TAB â•â•â•â•â•â•â• */}
                     {tab === 'feed' && <FeedTab userRole="admin" />}
 
-                    {/* ═══════ STUDENTS TAB ═══════ */}
+                    {/* â•â•â•â•â•â•â• STUDENTS TAB â•â•â•â•â•â•â• */}
                     {tab === 'students' && (
                         <div className="adm-panel">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1682,7 +1770,7 @@ export default function AdminDashboard() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minWidth: 320 }}>
                                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                                        <input className="input" style={{ maxWidth: 320, flex: 1 }} placeholder="Search by name, reg no, or email…" value={studentsSearch} onChange={e => setStudentsSearch(e.target.value)} />
+                                        <input className="input" style={{ maxWidth: 320, flex: 1 }} placeholder="Search by name, reg no, or email" value={studentsSearch} onChange={e => setStudentsSearch(e.target.value)} />
                                         <select className="input" style={{ width: 'auto' }} value={studentsDeptFilter} onChange={e => setStudentsDeptFilter(e.target.value)}>
                                             <option value="">All Departments</option>
                                             {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -1779,15 +1867,15 @@ export default function AdminDashboard() {
                                             {(() => {
                                                 const deptFiltered = studentsDeptFilter ? allStudents.filter(s => s.department_id === studentsDeptFilter) : allStudents;
                                                 const filtered = (studentsSearch.trim()
-                                                    ? deptFiltered.filter(s => 
-                                                        (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) || 
+                                                    ? deptFiltered.filter(s =>
+                                                        (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                                                         (s.reg_no || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                                                         (s.email || '').toLowerCase().includes(studentsSearch.toLowerCase())
                                                     )
                                                     : deptFiltered).sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
                                                 if (filtered.length === 0) return <tr><td colSpan={studentsViewMode === 'student' ? 5 : 31} className="table-empty">No students found.</td></tr>;
                                                 return filtered.map((s) => {
-                                                    const pScores = globalScoreMap[s.user_id] || '—';
+                                                    const pScores = globalScoreMap[s.user_id] || '---';
                                                     const gRank = globalRankMap[s.user_id];
                                                     const gAvatar = s.avatar_url || globalAvatarMap[s.user_id];
                                                     const gStreak = s.streak_count ?? globalStreakMap[s.user_id];
@@ -1804,7 +1892,7 @@ export default function AdminDashboard() {
                                                                 <td className="mono">{s.reg_no}</td>
                                                                 <td style={{ fontSize: 12, color: '#64748b' }}>{s.email}</td>
                                                                 <td className="mono">{s.department_id}</td>
-                                                                <td style={{ fontSize: 12, color: '#64748b' }}>{s.created_at?.split('T')[0] ?? '—'}</td>
+                                                                <td style={{ fontSize: 12, color: '#64748b' }}>{s.created_at?.split('T')[0] ?? '---'}</td>
                                                             </tr>
                                                         );
                                                     } else {
@@ -1818,34 +1906,36 @@ export default function AdminDashboard() {
                                                                 </td>
                                                                 <td className="mono" style={{ whiteSpace: 'nowrap' }}>{s.reg_no}</td>
                                                                 <td style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>{s.email}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.phone || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.date_of_birth || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.gender || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.blood_group || '—'}</td>
-                                                                <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.address}>{s.address || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.city || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.state || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.pincode || '—'}</td>
-                                                                <td style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.father_name}>{s.father_name || '—'}</td>
-                                                                <td style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.mother_name}>{s.mother_name || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.parent_phone || '—'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.phone || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.date_of_birth || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.gender || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.blood_group || '---'}</td>
+                                                                <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.address}>{s.address || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.city || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.state || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.pincode || '---'}</td>
+                                                                <td style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.father_name}>{s.father_name || '---'}</td>
+                                                                <td style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.mother_name}>{s.mother_name || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.parent_phone || '---'}</td>
                                                                 <td className="mono" style={{ whiteSpace: 'nowrap' }}>{s.department_id}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.year_of_study || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.semester || '—'}</td>
-                                                                <td className="mono" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{s.current_cgpa || '—'}</td>
-                                                                <td style={{ fontWeight: 600, color: '#1e293b', whiteSpace: 'nowrap' }}>{pScores}</td>
-                                                                <td className="mono" style={{ color: '#64748b' }}>{s.tenth_percentage || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b' }}>{s.twelfth_percentage || '—'}</td>
-                                                                <td className="mono" style={{ color: '#64748b' }}>{s.diploma_percentage || '—'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.year_of_study || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{s.semester || '---'}</td>
+                                                                <td className="mono" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{s.current_cgpa || '---'}</td>
+                                                                <td className="mono" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                                                    {pScores}
+                                                                </td>
+                                                                <td className="mono" style={{ color: '#64748b' }}>{s.tenth_percentage || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b' }}>{s.twelfth_percentage || '---'}</td>
+                                                                <td className="mono" style={{ color: '#64748b' }}>{s.diploma_percentage || '---'}</td>
                                                                 <td className="mono" style={{ color: '#64748b' }}>{s.backlogs ?? '0'}</td>
-                                                                <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.skills}>{s.skills || '—'}</td>
+                                                                <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }} title={s.skills}>{s.skills || '---'}</td>
                                                                 <td style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.linkedin_url && <a href={s.linkedin_url} onClick={e => e.stopPropagation()} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Link</a>}</td>
                                                                 <td style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.github_url && <a href={s.github_url} onClick={e => e.stopPropagation()} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Link</a>}</td>
                                                                 <td style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.portfolio_url && <a href={s.portfolio_url} onClick={e => e.stopPropagation()} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>Link</a>}</td>
-                                                                <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#64748b' }}>{s.bio || '—'}</td>
+                                                                <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#64748b' }}>{s.bio || '---'}</td>
                                                                 <td style={{ fontWeight: 600 }}>{s.placement_status || 'Unplaced'}</td>
                                                                 <td style={{ color: s.placement_willing ? '#16a34a' : '#dc2626' }}>{s.placement_willing ? 'YES' : 'NO'}</td>
-                                                                <td style={{ color: '#64748b' }}>{s.created_at?.split('T')[0] ?? '—'}</td>
+                                                                <td style={{ color: '#64748b' }}>{s.created_at?.split('T')[0] ?? '---'}</td>
                                                             </tr>
                                                         );
                                                     }
@@ -1858,7 +1948,7 @@ export default function AdminDashboard() {
                         </div>
                     )}
 
-                    {/* ═══════ HODS TAB ═══════ */}
+                    {/* â•â•â•â•â•â•â• HODS TAB â•â•â•â•â•â•â• */}
                     {tab === 'hods' && (
                         <div className="adm-panel">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1869,7 +1959,7 @@ export default function AdminDashboard() {
                             </p>
 
                             <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 20 }}>
-                                <input className="input" style={{ maxWidth: 320, flex: 1 }} placeholder="Search HODs by name or email…" value={hodsSearch} onChange={e => setHodsSearch(e.target.value)} />
+                                <input className="input" style={{ maxWidth: 320, flex: 1 }} placeholder="Search HODs by name or email" value={hodsSearch} onChange={e => setHodsSearch(e.target.value)} />
                                 <button className="btn-outline btn-sm" onClick={loadAllHods} disabled={hodsLoading}>
                                     {hodsLoading ? <IconMorphLoader size="sm" inline /> : <><RotateCw size={14} style={{ marginRight: 6 }} /> Refresh</>}
                                 </button>
@@ -1890,8 +1980,8 @@ export default function AdminDashboard() {
                                             <tr><td colSpan={4}><IconMorphLoader text="Fetching HODs..." /></td></tr>
                                         ) : (
                                             (() => {
-                                                const filteredHods = hodList.filter(h => 
-                                                    h.full_name.toLowerCase().includes(hodsSearch.toLowerCase()) || 
+                                                const filteredHods = hodList.filter(h =>
+                                                    h.full_name.toLowerCase().includes(hodsSearch.toLowerCase()) ||
                                                     h.email.toLowerCase().includes(hodsSearch.toLowerCase())
                                                 );
                                                 if (filteredHods.length === 0) return <tr><td colSpan={4} className="table-empty">No HODs found.</td></tr>;
@@ -1905,7 +1995,7 @@ export default function AdminDashboard() {
                                                         </td>
                                                         <td style={{ fontSize: 13, color: '#64748b' }}>{h.email}</td>
                                                         <td className="mono">{h.department_id}</td>
-                                                        <td style={{ fontSize: 13, color: '#64748b' }}>{h.created_at?.split('T')[0] ?? '—'}</td>
+                                                        <td style={{ fontSize: 13, color: '#64748b' }}>{h.created_at?.split('T')[0] ?? '---'}</td>
                                                     </tr>
                                                 ));
                                             })()
@@ -1916,7 +2006,7 @@ export default function AdminDashboard() {
                         </div>
                     )}
 
-                    {/* ═══════ STUDENT PROFILE MODAL ═══════ */}
+                    {/* â•â•â•â•â•â•â• STUDENT PROFILE MODAL â•â•â•â•â•â•â• */}
                     {(selectedProfile || profileLoading) && (
                         <div style={{
                             position: 'fixed', inset: 0, zIndex: 1000,
@@ -1931,14 +2021,14 @@ export default function AdminDashboard() {
 
                                 {profileLoading && (
                                     <div style={{ textAlign: 'center', padding: 40 }}>
-                                        <IconMorphLoader text="Loading profile…" />
+                                        <IconMorphLoader text="Loading profile" />
                                     </div>
                                 )}
 
                                 {profileErr && (
                                     <div className="status-banner status-err" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                                         <span>{profileErr}</span>
-                                        <button onClick={() => setProfileErr('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                        <button onClick={() => setProfileErr('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                                     </div>
                                 )}
 
@@ -1989,7 +2079,7 @@ export default function AdminDashboard() {
                                                     </button>
                                                 </div>
                                             )}
-                                            <button className="btn-outline btn-sm" onClick={() => setSelectedProfile(null)}>✕</button>
+                                            <button className="btn-outline btn-sm" onClick={() => setSelectedProfile(null)}>X</button>
                                         </div>
                                     </div>
 
@@ -2033,7 +2123,7 @@ export default function AdminDashboard() {
                                                 {deleteMsg && (
                                                     <div className={`status-banner ${deleteMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                         <span>{deleteMsg.msg}</span>
-                                                        <button onClick={() => setDeleteMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                                        <button onClick={() => setDeleteMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                                                     </div>
                                                 )}
 
@@ -2047,7 +2137,7 @@ export default function AdminDashboard() {
                                         </div>
                                     )}
 
-                                    {/* ── HOD Profile (simplified) ── */}
+                                    {/* â”€â”€ HOD Profile (simplified) â”€â”€ */}
                                     {selectedProfile.role === 'HOD' && (<>
                                         <h4 style={{ margin: '20px 0 10px', fontSize: 13, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1 }}>HOD Information</h4>
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px 20px', fontSize: 14 }}>
@@ -2057,16 +2147,16 @@ export default function AdminDashboard() {
                                                 ['Phone', selectedProfile.phone],
                                                 ['Personal Email', selectedProfile.personal_email],
                                             ] as [string, string | undefined][]).map(([label, value]) => (
-                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '—'}</span></div>
+                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '---'}</span></div>
                                             ))}
                                         </div>
 
                                         <p style={{ marginTop: 16, fontSize: 12, color: '#94a3b8' }}>
-                                            Created: {selectedProfile.created_at ?? '—'} · Updated: {selectedProfile.updated_at ?? '—'}
+                                            Created: {selectedProfile.created_at ?? '---'} · Updated: {selectedProfile.updated_at ?? '---'}
                                         </p>
                                     </>)}
 
-                                    {/* ── Student Profile (full) ── */}
+                                    {/* â”€â”€ Student Profile (full) â”€â”€ */}
                                     {selectedProfile.role !== 'HOD' && (<>
                                         {/* Personal Info */}
                                         <h4 style={{ margin: '20px 0 10px', fontSize: 13, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1 }}>Personal Information</h4>
@@ -2079,7 +2169,7 @@ export default function AdminDashboard() {
                                                 ['Blood Group', selectedProfile.blood_group],
                                                 ['Address', [selectedProfile.address, selectedProfile.city, selectedProfile.state, selectedProfile.pincode].filter(Boolean).join(', ')],
                                             ] as [string, string | undefined][]).map(([label, value]) => (
-                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '—'}</span></div>
+                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '---'}</span></div>
                                             ))}
                                         </div>
 
@@ -2096,7 +2186,7 @@ export default function AdminDashboard() {
                                                 ['Backlogs', selectedProfile.backlogs?.toString() ?? '0'],
                                                 ['Skills', selectedProfile.skills],
                                             ] as [string, string | undefined][]).map(([label, value]) => (
-                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '—'}</span></div>
+                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '---'}</span></div>
                                             ))}
                                         </div>
 
@@ -2108,7 +2198,7 @@ export default function AdminDashboard() {
                                                 ['Mother\'s Name', selectedProfile.mother_name],
                                                 ['Parent Phone', selectedProfile.parent_phone],
                                             ] as [string, string | undefined][]).map(([label, value]) => (
-                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '—'}</span></div>
+                                                <div key={label}><span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br /><span style={{ fontWeight: 500 }}>{value || '---'}</span></div>
                                             ))}
                                         </div>
 
@@ -2127,31 +2217,164 @@ export default function AdminDashboard() {
                                                     <span style={{ color: '#94a3b8', fontSize: 12 }}>{label}</span><br />
                                                     {value && (label === 'LinkedIn' || label === 'GitHub' || label === 'Portfolio')
                                                         ? <a href={value} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary)', fontWeight: 500 }}>{value}</a>
-                                                        : <span style={{ fontWeight: 500 }}>{value || '—'}</span>
+                                                        : <span style={{ fontWeight: 500 }}>{value || '---'}</span>
                                                     }
                                                 </div>
                                             ))}
                                         </div>
 
                                         <p style={{ marginTop: 16, fontSize: 12, color: '#94a3b8' }}>
-                                            Created: {selectedProfile.created_at ?? '—'} · Updated: {selectedProfile.updated_at ?? '—'}
+                                            Created: {selectedProfile.created_at ?? '---'} · Updated: {selectedProfile.updated_at ?? '---'}
                                         </p>
+
+                                        {/* PRISM Assessment History */}
+                                        <h4 style={{ margin: '32px 0 16px', fontSize: 13, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <ClipboardList size={16} /> PRISM SCORES
+                                        </h4>
+
+                                        {sessionsLoading ? (
+                                            <div style={{ padding: '20px 0', display: 'flex', justifyContent: 'center' }}>
+                                                <IconMorphLoader size="md" />
+                                            </div>
+                                        ) : recentSessionsByDomain.length > 0 ? (
+                                            <div style={{ marginBottom: 32 }}>
+                                                {/* Horizontal Belt of Domains */}
+                                                <div style={{
+                                                    display: 'flex',
+                                                    overflowX: 'auto',
+                                                    gap: 12,
+                                                    paddingBottom: 8,
+                                                    marginBottom: 16,
+                                                    scrollbarWidth: 'none',
+                                                    msOverflowStyle: 'none'
+                                                }} className="no-scrollbar">
+                                                    {recentSessionsByDomain.map(sess => (
+                                                        <div
+                                                            key={sess.session_id}
+                                                            onClick={() => setExpandedSessionId(expandedSessionId === sess.session_id ? null : sess.session_id)}
+                                                            style={{
+                                                                flex: '0 0 auto',
+                                                                width: 140,
+                                                                padding: '12px 16px',
+                                                                borderRadius: 16,
+                                                                border: expandedSessionId === sess.session_id ? '2px solid var(--color-primary)' : '1px solid #e2e8f0',
+                                                                background: expandedSessionId === sess.session_id ? '#f5f3ff' : '#fff',
+                                                                cursor: 'pointer',
+                                                                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                                                                textAlign: 'center',
+                                                                boxShadow: expandedSessionId === sess.session_id ? '0 4px 12px rgba(124, 58, 237, 0.1)' : 'none'
+                                                            }}
+                                                        >
+                                                            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sess.domain || 'General'}</div>
+                                                            <div style={{
+                                                                fontSize: 18,
+                                                                fontWeight: 900,
+                                                                background: `linear-gradient(135deg, ${getInterpolatedScoreColor(sess.prism_score ?? 0).start}, ${getInterpolatedScoreColor(sess.prism_score ?? 0).end})`,
+                                                                WebkitBackgroundClip: 'text',
+                                                                WebkitTextFillColor: 'transparent'
+                                                            }}>
+                                                                {(sess.prism_score ?? 0).toFixed(0)}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                {/* Accordion Expansion Detail Panel */}
+                                                {expandedSessionId && (() => {
+                                                    const sess = recentSessionsByDomain.find(s => s.session_id === expandedSessionId);
+                                                    if (!sess) return null;
+                                                    return (
+                                                        <div className="card" style={{ padding: 24, border: '1px solid #e2e8f0', background: '#f8fafc', animation: 'slideDown 0.3s ease-out' }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                                                                <div>
+                                                                    <h5 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#1e293b' }}>{sess.domain} Latest Assessment</h5>
+                                                                    <p style={{ margin: '2px 0 0', fontSize: 11, color: '#64748b' }}>Completed {new Date(sess.completed_at).toLocaleDateString()}</p>
+                                                                </div>
+                                                                <div style={{ textAlign: 'right' }}>
+                                                                    <div style={{ fontSize: 11, fontWeight: 900, color: sess.grade?.color || '#64748b', textTransform: 'uppercase', border: `1px solid ${sess.grade?.color || '#e2e8f0'}`, padding: '2px 8px', borderRadius: 6 }}>
+                                                                        Grade {sess.grade?.grade || '---'}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+                                                                {[
+                                                                    { label: 'Resume', val: sess.resume_score, max: 1000 },
+                                                                    { label: 'Aptitude', val: sess.aptitude_score, max: 1000 },
+                                                                    { label: 'Technical', val: sess.technical_score, max: 1000 },
+                                                                    { label: 'Interview', val: sess.interview_score, max: 1000 },
+
+                                                                ].map(round => (
+                                                                    <div key={round.label} style={{ background: '#fff', padding: '12px 8px', borderRadius: 12, border: '1px solid #f1f5f9', textAlign: 'center' }}>
+                                                                        <div style={{ fontSize: 9, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 4, fontWeight: 700 }}>{round.label}</div>
+                                                                        <div style={{ fontSize: 14, fontWeight: 800 }}>
+                                                                            <span style={{ color: scoreColor(round.val ?? 0) }}>{(round.val ?? 0).toFixed(0)}</span>
+                                                                            <span style={{ color: '#cbd5e1', fontSize: 11, fontWeight: 400 }}> / {round.max}</span>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+
+                                                            {(sess.report as any)?.summary && (
+                                                                <div style={{ marginBottom: 20 }}>
+                                                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 8, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                                        <Target size={12} /> Domain Summary
+                                                                    </div>
+                                                                    <div style={{
+                                                                        fontSize: 13,
+                                                                        color: '#334155',
+                                                                        lineHeight: 1.6,
+                                                                        background: '#fff',
+                                                                        padding: 16,
+                                                                        borderRadius: 12,
+                                                                        border: '1px solid #f1f5f9'
+                                                                    }}>
+                                                                        {renderAiContent((sess.report as any).summary)}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            <div style={{ display: 'flex', gap: 12 }}>
+                                                                {sess.resume_url && (
+                                                                    <a
+                                                                        href={sess.resume_url}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="btn-outline btn-sm"
+                                                                        style={{ display: 'flex', flex: 1, alignItems: 'center', gap: 8, justifyContent: 'center', background: '#fff', fontSize: 12 }}
+                                                                    >
+                                                                        <FileText size={14} /> Full PDF Resume
+                                                                    </a>
+                                                                )}
+                                                                <button onClick={() => setExpandedSessionId(null)} className="btn-outline btn-sm" style={{ flex: 0.3, background: 'transparent', fontSize: 12 }}>Close</button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        ) : (
+                                            <div style={{ textAlign: 'center', padding: '40px 20px', background: '#f8fafc', borderRadius: 16, border: '1px dashed #e2e8f0', marginBottom: 32 }}>
+                                                <ClipboardList size={32} style={{ color: '#cbd5e1', marginBottom: 12 }} />
+                                                <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>No completed PRISM assessments found for this student.</p>
+                                            </div>
+                                        )}
                                     </>)}
-                                </>)}
+                                </>
+                                )}
                             </div>
                         </div>
                     )}
                 </div>
             </main>
 
-            {/* ── Fixed Overlay Modals: Moved to root to ensure correct viewport centering ── */}
+            {/* â”€â”€ Fixed Overlay Modals: Moved to root to ensure correct viewport centering â”€â”€ */}
 
             {showAddDept && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: 20 }}>
                     <div className="card" style={{ width: 500, padding: 24, border: '2px solid var(--color-primary)', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                             <h3 style={{ margin: 0, fontSize: 18, color: 'var(--color-text)' }}><PlusCircle size={20} style={{ verticalAlign: 'text-bottom', marginRight: 10, color: 'var(--color-primary)' }} /> Add New Department</h3>
-                            <button className="btn-outline btn-sm" onClick={() => { setShowAddDept(false); setDeptMsg(null); }}>✕</button>
+                            <button className="btn-outline btn-sm" onClick={() => { setShowAddDept(false); setDeptMsg(null); }}>X</button>
                         </div>
                         <form onSubmit={handleAddDepartment} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             <div>
@@ -2172,7 +2395,7 @@ export default function AdminDashboard() {
                         {deptMsg && (
                             <div className={`status-banner ${deptMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{deptMsg.msg}</span>
-                                <button onClick={() => setDeptMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                <button onClick={() => setDeptMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                             </div>
                         )}
                     </div>
@@ -2184,7 +2407,7 @@ export default function AdminDashboard() {
                     <div className="card" style={{ width: 500, padding: 24, border: '2px solid var(--color-primary)', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                             <h3 style={{ margin: 0, fontSize: 18, color: 'var(--color-text)' }}><PlusCircle size={20} style={{ verticalAlign: 'text-bottom', marginRight: 10, color: 'var(--color-primary)' }} /> Add New Domain</h3>
-                            <button className="btn-outline btn-sm" onClick={() => { setShowAddDomain(false); setDomainMsg(null); }}>✕</button>
+                            <button className="btn-outline btn-sm" onClick={() => { setShowAddDomain(false); setDomainMsg(null); }}>X</button>
                         </div>
                         <form onSubmit={handleAddDomain} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             <div>
@@ -2205,19 +2428,19 @@ export default function AdminDashboard() {
                         {domainMsg && (
                             <div className={`status-banner ${domainMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{domainMsg.msg}</span>
-                                <button onClick={() => setDomainMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                <button onClick={() => setDomainMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                             </div>
                         )}
                     </div>
                 </div>
             )}
- 
+
             {showAddHod && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: 20 }}>
                     <div className="card" style={{ width: 500, padding: 24, border: '2px solid var(--color-primary)', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                             <h3 style={{ margin: 0, fontSize: 18, color: 'var(--color-text)' }}><PlusCircle size={20} style={{ verticalAlign: 'text-bottom', marginRight: 10, color: 'var(--color-primary)' }} /> Add HOD for {targetDeptForHod}</h3>
-                            <button className="btn-outline btn-sm" onClick={() => { setShowAddHod(false); setHodMsg(null); }}>✕</button>
+                            <button className="btn-outline btn-sm" onClick={() => { setShowAddHod(false); setHodMsg(null); }}>X</button>
                         </div>
                         <form onSubmit={handleAddHod} style={{ display: 'flex', flexDirection: 'column', gap: 16 }} autoComplete="off">
                             <div>
@@ -2260,7 +2483,7 @@ export default function AdminDashboard() {
                         {hodMsg && (
                             <div className={`status-banner ${hodMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{hodMsg.msg}</span>
-                                <button onClick={() => setHodMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>✕</button>
+                                <button onClick={() => setHodMsg(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>X</button>
                             </div>
                         )}
                     </div>

@@ -297,3 +297,29 @@ export async function getPerformanceTrend(timeframe: string, department?: string
     return data;
 }
 
+export interface PrismSessionRecord {
+    session_id: string;
+    domain: string;
+    completed_at: string;
+    prism_score: number;
+    grade: {
+        grade: string;
+        color: string;
+        label: string;
+    };
+    resume_score: number;
+    aptitude_score: number;
+    technical_score: number;
+    interview_score: number;
+    report: string;
+    resume_url: string | null;
+}
+
+export async function getPrismSessions(rollNo: string, isHod = false): Promise<PrismSessionRecord[]> {
+    const path = isHod ? '/hod/student-prism-sessions' : '/admin/student-prism-sessions';
+    const { data } = await api.get<PrismSessionRecord[]>(path, {
+        params: { roll_no: rollNo }
+    });
+    return data;
+}
+

@@ -9,6 +9,7 @@ import {
     Target,
     Gamepad2,
     Trophy,
+    Award,
     BarChart3,
     Layout,
     User,
@@ -43,7 +44,7 @@ const STUDENT_TABS: NavItem[] = [
     { id: 'resume-analyser', icon: <FileText size={18} />, label: 'Resume' },
     { id: 'interview', icon: <Mic size={18} />, label: 'Interview' },
     { id: 'aptitude', icon: <Brain size={18} />, label: 'Aptitude' },
-    { id: 'assessment', icon: <Target size={18} />, label: 'PRISM Engine' },
+    { id: 'assessment', icon: <Award size={18} />, label: 'PRISM Engine' },
     { id: 'games', icon: <Gamepad2 size={18} />, label: 'Games' },
     { id: 'rankings', icon: <Trophy size={18} />, label: 'Global Performance Leaders' },
     { id: 'insights', icon: <BarChart3 size={18} />, label: 'Performance Insights' },
@@ -107,6 +108,11 @@ export default function NavBar({ activeTab, onTabChange, tabs, pageTitle }: NavB
         } else {
             document.body.classList.remove('sidebar-is-open');
         }
+
+        // Cleanup when unmounting (e.g. entering assessment mode)
+        return () => {
+            document.body.classList.remove('sidebar-is-open');
+        };
     }, [mobileOpen]);
 
     // Determine which tabs to show

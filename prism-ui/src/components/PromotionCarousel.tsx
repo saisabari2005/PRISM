@@ -5,13 +5,14 @@ import slideAssessment from '../assets/slide-assessment.png';
 import slideResume from '../assets/slide-resume.png';
 import slideInterview from '../assets/slide-interview.png';
 import slideAptitude from '../assets/slide-aptitude.png';
-import { 
-    Target, 
-    FileText, 
-    Mic, 
-    Brain, 
+import {
+    Target,
+    FileText,
+    Mic,
+    Brain,
     Gem,
-    HandMetal
+    HandMetal,
+    Award
 } from 'lucide-react';
 
 interface Slide {
@@ -43,7 +44,7 @@ export default function PromotionCarousel({ studentName, prismScore }: Promotion
                     </div>
                     {prismScore && (
                         <div className="hero-slide-score" style={{ marginTop: 0 }}>
-                            Your PRISM Score: <strong>{prismScore.toFixed(0)}</strong> <Target size={16} style={{ marginLeft: 4 }} />
+                            Your PRISM Score: <strong>{prismScore.toFixed(0)}</strong> <Award size={20} style={{ marginLeft: 4 }} />
                         </div>
                     )}
                 </div>

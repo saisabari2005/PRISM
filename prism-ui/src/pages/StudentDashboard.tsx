@@ -1,9 +1,10 @@
 import NavBar from '../components/NavBar';
 import ScoreCard, { getInterpolatedScoreColor } from '../components/ScoreCard';
 import { useAuth } from '../auth/AuthContext';
-import { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { getMyProfile, updateMyProfile, startAssessment, getMyDomainScores, getPeerComparison, getPeerProfile, getGameActivity, getAvatarUploadUrl } from '../api/student';
+import { getMyProfile, updateMyProfile, saveAssessmentScore, getMyDomainScores, getPeerComparison, getPeerProfile, getGameActivity, getAvatarUploadUrl } from '../api/student';
+import { prismEngine } from '../api/prism_engine';
 import type { StudentProfile, ProfileUpdatePayload, DomainScore, PeerComparison, StreakData } from '../api/student';
 import { getGlobalRankings } from '../api/admin';
 import type { Analytics } from '../api/admin';
@@ -15,6 +16,9 @@ import GamesTab from '../components/GamesTab';
 import AptitudePractice from '../components/AptitudePractice';
 import PromotionCarousel from '../components/PromotionCarousel';
 import AIInterview from '../components/AIInterview';
+import AssessmentResumeStage from '../components/AssessmentResumeStage';
+import AssessmentTechnicalStage from '../components/AssessmentTechnicalStage';
+import AssessmentResultPage from '../components/AssessmentResultPage';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList } from 'recharts';
 import illustrationAnalytics from '../assets/illustration-analytics.png';
 import {
@@ -38,8 +42,6 @@ import {
     MessageSquare,
     Lightbulb,
     Camera,
-    Loader2,
-    AlertCircle,
     Save,
     UserCircle2,
     Users,
@@ -47,7 +49,12 @@ import {
     Briefcase,
     Building2,
     User,
-    ArrowUp
+    ArrowUp,
+    Cpu,
+    ShieldAlert,
+    AlertCircle,
+    ChevronDown,
+    Loader2
 } from 'lucide-react';
 import IconMorphLoader from '../components/IconMorphLoader';
 import UserAvatar from '../components/UserAvatar';
@@ -57,12 +64,37 @@ type Tab = 'dashboard' | 'profile' | 'assessment' | 'resume-analyser' | 'intervi
 const GENDERS = ['Male', 'Female', 'Other'];
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-function scoreColor(s: number) {
-    if (s >= 750) return 'var(--color-mint, #6EE7B7)';
-    if (s >= 500) return 'var(--color-primary, #8B5CF6)';
-    if (s >= 350) return 'var(--color-peach, #FBBF24)';
-    return 'var(--color-coral, #FB7185)';
-}
+const DOMAIN_METADATA: Record<string, { desc: string; icon: React.ReactNode }> = {
+    'da': {
+        desc: 'Insights, statistics, and pattern recognition.',
+        icon: <BarChart3 size={24} />
+    },
+    'aiml': {
+        desc: 'Neural networks, predictive models, and LLMs.',
+        icon: <Brain size={24} />
+    },
+    'cloud': {
+        desc: 'AWS, Azure, and distributed cloud computing.',
+        icon: <Cpu size={24} />
+    },
+    'devops': {
+        desc: 'CI/CD, automation, and infrastructure as code.',
+        icon: <Target size={24} />
+    },
+    'cbs': {
+        desc: 'Security audits, network defense, and ethical hacking.',
+        icon: <ShieldAlert size={24} />
+    },
+    'fullstack': {
+        desc: 'Web development and full-stack architecture.',
+        icon: <Globe size={24} />
+    }
+};
+
+const DEFAULT_METADATA = {
+    desc: 'Professional assessment pipeline.',
+    icon: <Briefcase size={24} />
+};
 
 export default function StudentDashboard() {
     const { setUserInfo } = useAuth();
@@ -89,16 +121,20 @@ export default function StudentDashboard() {
     const [peerErr, setPeerErr] = useState('');
     const [globalPeerRank, setGlobalPeerRank] = useState<number | undefined>(undefined);
 
-    const [assessDomain, setAssessDomain] = useState('');
-    const [assessing, setAssessing] = useState(false);
-    const [assessMsg, setAssessMsg] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
-
     // Interview state
 
     // Streak state for dashboard widget
     const [streak, setStreak] = useState<StreakData | null>(null);
     const [streakLoading, setStreakLoading] = useState(true);
     const [showScrollTop, setShowScrollTop] = useState(false);
+
+    // Reset to top whenever a new sidebar tab is selected.
+    useEffect(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document
+            .querySelectorAll<HTMLElement>('.content-area, .adm-main, .adm-page-content')
+            .forEach((el) => el.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    }, [tab]);
 
     // --- Smooth Scroll Logic for Sidebar Anchor Links ---
     useEffect(() => {
@@ -119,6 +155,45 @@ export default function StudentDashboard() {
             }, 100);
         }
     }, [tab]);
+
+    const [assessmentScores, setAssessmentScores] = useState<{
+        resume?: any;
+        aptitude?: number;
+        technical?: number;
+        interview?: number;
+        resumeText?: string;
+    }>({});
+    const [assessmentStep, setAssessmentStep] = useState<'landing' | 'intro' | 'resume' | 'aptitude' | 'technical' | 'interview' | 'result'>('landing');
+    const [interviewPhase, setInterviewPhase] = useState<string>('intro'); // Internal tracking of the AIInterview state
+    const interviewPhaseRef = useRef<string>('intro');
+    const [assessmentDomain, setAssessmentDomain] = useState<string>('General Programming');
+    const [assessmentDomainId, setAssessmentDomainId] = useState<string>('');
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [isDisqualified, setIsDisqualified] = useState(false);
+    const [activationTimer, setActivationTimer] = useState(false);
+
+    // ── Proctoring: 2-warning system ──────────────────────────────────────
+    const MAX_WARNINGS = 2;
+    const [warningCount, setWarningCount] = useState(0);
+    const [showWarningModal, setShowWarningModal] = useState<string | null>(null); // violation type or null
+    const [showFullscreenReturnModal, setShowFullscreenReturnModal] = useState(false);
+    const [showFullscreenGuidanceOnly, setShowFullscreenGuidanceOnly] = useState(false);
+    const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
+    const warningsRef = useRef(0);
+    const lastMalpracticeTime = useRef<Record<string, number>>({});
+    const COOLDOWN_MS = 5000;
+
+    // Reset proctoring state on tab/user change
+    useEffect(() => {
+        setIsDisqualified(false);
+        setActivationTimer(false);
+        setWarningCount(0);
+        warningsRef.current = 0;
+        setShowWarningModal(null);
+        setShowFullscreenReturnModal(false);
+        setShowFullscreenGuidanceOnly(false);
+        lastMalpracticeTime.current = {};
+    }, [tab, profile?.user_id]);
 
     // ── Load profile & config ───────────────────────────────────────────────
     const loadProfile = useCallback(async () => {
@@ -243,13 +318,15 @@ export default function StudentDashboard() {
         }
     }, []);
 
-
-
-    useEffect(() => {
+    const fetchDashboardData = () => {
         loadProfile();
         loadDomainScores();
         loadConfig();
         loadPeerComparison();
+    };
+
+    useEffect(() => {
+        fetchDashboardData();
 
         // Load streak for dashboard widget.
         // Profile will set an initial value from stored streak_count first,
@@ -287,6 +364,221 @@ export default function StudentDashboard() {
             }
         }
     }, [globalAnalytics, profile?.user_id, setUserInfo]);
+
+    // ── Proctoring Logic: 2-warning system with persistent modals ─────────
+    // Grace period before proctoring activates.
+    // NOTE: 'resume' stage is intentionally EXCLUDED — file upload dialogs force
+    // fullscreen exit (browser behaviour, not user malpractice). Proctoring resumes
+    // from aptitude onwards.
+    useEffect(() => {
+        const exemptFromProctoring =
+            assessmentStep === 'intro' ||
+            assessmentStep === 'result' ||
+            assessmentStep === 'resume' ||
+            (assessmentStep === 'interview' && interviewPhase !== 'live');
+
+        if (!exemptFromProctoring && !isDisqualified) {
+            const timer = setTimeout(() => {
+                setActivationTimer(true);
+            }, 5000); // 5-second grace per stage transition
+            return () => clearTimeout(timer);
+        } else {
+            setActivationTimer(false);
+        }
+    }, [assessmentStep, interviewPhase, isDisqualified]);
+
+    // Core proctoring handler — counts warnings, shows modals, disqualifies at MAX_WARNINGS
+    const handleProctorViolation = useCallback((type: string) => {
+        const isInterviewLive = assessmentStep !== 'interview' || interviewPhaseRef.current === 'live';
+
+        // Only active during proctored stages (not intro, result, or resume)
+        if (
+            assessmentStep === 'intro' ||
+            assessmentStep === 'result' ||
+            assessmentStep === 'resume' || // resume stage: file upload exits fullscreen by design
+            !isInterviewLive ||
+            isDisqualified ||
+            !activationTimer
+        ) return;
+
+        // Cooldown: ignore same-type events within 5 seconds
+        const now = Date.now();
+        const last = lastMalpracticeTime.current[type] || 0;
+        if (now - last < COOLDOWN_MS) return;
+        lastMalpracticeTime.current[type] = now;
+
+        // Deduplicate: visibilitychange + blur fire simultaneously on tab switch.
+        // Only count ONE of them per switch — prefer tab_switch over focus_lost.
+        if (type === 'focus_lost') {
+            const lastTabSwitch = lastMalpracticeTime.current['tab_switch'] || 0;
+            if (now - lastTabSwitch < 3000) {
+                console.log('[PRISM-PROCTOR] Skipped focus_lost (already counted as tab_switch)');
+                return;
+            }
+        }
+        if (type === 'tab_switch') {
+            const lastFocusLost = lastMalpracticeTime.current['focus_lost'] || 0;
+            if (now - lastFocusLost < 3000) {
+                // Already recorded as focus_lost — overwrite timestamp so tab_switch is canonical
+                lastMalpracticeTime.current['focus_lost'] = 0;
+            }
+        }
+
+        // Increment warning
+        warningsRef.current += 1;
+        const currentWarnings = warningsRef.current;
+        setWarningCount(currentWarnings);
+        console.log(`[PRISM-PROCTOR] ⚠️ ${type} — warning ${currentWarnings}/${MAX_WARNINGS}`);
+
+        // Log to backend
+        if (sessionId) {
+            prismEngine.logProctorEvent(sessionId, type, { timestamp: new Date().toISOString() });
+        }
+
+        if (currentWarnings >= MAX_WARNINGS) {
+            // DISQUALIFY
+            setIsDisqualified(true);
+            setShowFullscreenReturnModal(false);
+            setShowWarningModal(null);
+            if (sessionId) {
+                prismEngine.logProctorEvent(sessionId, 'disqualified', {
+                    timestamp: new Date().toISOString(),
+                    reason: type,
+                    total_violations: currentWarnings
+                });
+            }
+            // Exit fullscreen on disqualification
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
+        } else {
+            // Show persistent warning modal
+            setShowWarningModal(type);
+        }
+    }, [assessmentStep, isDisqualified, activationTimer, sessionId]);
+
+    useEffect(() => {
+        // Guard: don't listen at all on non-proctored stages
+        if (
+            assessmentStep === 'intro' ||
+            assessmentStep === 'result' ||
+            assessmentStep === 'resume' ||
+            (assessmentStep === 'interview' && interviewPhase !== 'live')
+        ) return;
+
+        const handleFullscreenChange = () => {
+            if (isDisqualified || !activationTimer) return;
+            if (assessmentStep === 'interview' && interviewPhaseRef.current !== 'live') return;
+            if (!document.fullscreenElement) {
+                setShowFullscreenGuidanceOnly(false);
+                setShowFullscreenReturnModal(true);
+                handleProctorViolation('fullscreen_exit');
+            }
+        };
+
+        const handleVisibilityChange = () => {
+            if (isDisqualified || !activationTimer) return;
+            if (assessmentStep === 'interview' && interviewPhaseRef.current !== 'live') return;
+            if (document.visibilityState === 'hidden') {
+                handleProctorViolation('tab_switch');
+            }
+        };
+
+        const handleBlur = () => {
+            if (isDisqualified || !activationTimer) return;
+            if (assessmentStep === 'interview' && interviewPhaseRef.current !== 'live') return;
+            handleProctorViolation('focus_lost');
+        };
+
+        const handleKeydown = (e: KeyboardEvent) => {
+            if (isDisqualified || !activationTimer) return;
+            if (assessmentStep === 'interview' && interviewPhaseRef.current !== 'live') return;
+            const blocked = (
+                (e.ctrlKey && ['a', 'c', 'v', 'u', 's', 'p'].includes(e.key.toLowerCase())) ||
+                e.key === 'PrintScreen' || e.key === 'F12'
+            );
+            if (blocked) {
+                e.preventDefault();
+                handleProctorViolation('keyboard_shortcut');
+            }
+        };
+
+        const handleCopy = (e: ClipboardEvent) => {
+            if (isDisqualified || !activationTimer) return;
+            if (assessmentStep === 'interview' && interviewPhaseRef.current !== 'live') return;
+            e.preventDefault();
+            handleProctorViolation('copy_paste');
+        };
+
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleBlur);
+        document.addEventListener('keydown', handleKeydown);
+        document.addEventListener('copy', handleCopy);
+        document.addEventListener('paste', handleCopy);
+
+        return () => {
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleBlur);
+            document.removeEventListener('keydown', handleKeydown);
+            document.removeEventListener('copy', handleCopy);
+            document.removeEventListener('paste', handleCopy);
+        };
+    }, [assessmentStep, interviewPhase, isDisqualified, activationTimer, handleProctorViolation]);
+
+    const returnToFullscreenFromModal = async () => {
+        try { await document.documentElement.requestFullscreen(); } catch { }
+        setShowFullscreenGuidanceOnly(false);
+        setShowFullscreenReturnModal(false);
+    };
+
+    const [isStartingSession, setIsStartingSession] = useState(false);
+
+    const handleStartAssessment = async (domainFromDb: { id: string; name: string }) => {
+        try { await document.documentElement.requestFullscreen(); } catch { }
+        setIsStartingSession(true);
+
+        // domain.id IS the canonical identifier used everywhere (DynamoDB, Engine, UI)
+        const domainId = domainFromDb.id;
+        let createdSessionId: string | null = null;
+
+        // Must be triggered by user gesture
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.warn("Fullscreen manually rejected:", err);
+            });
+        }
+
+        try {
+            // Start engine session with the domain ID directly
+            createdSessionId = await prismEngine.startSession(profile?.reg_no || 'STUDENT', domainId, profile?.user_id);
+        } catch (err) {
+            console.error("PRISM Engine not reachable. Assessment start aborted.", err);
+            alert('Unable to start PRISM session. Please verify PRISM Engine URL/reachability and try again.');
+        } finally {
+            setIsStartingSession(false);
+        }
+
+        // Do not proceed unless the engine has created a real session.
+        if (!createdSessionId) {
+            return;
+        }
+
+        setSessionId(createdSessionId);
+        setAssessmentDomainId(domainId);           // The DB-consistent key
+        setAssessmentDomain(domainFromDb.name);    // Human-readable name for UI display only
+        setAssessmentStep('resume');
+    };
+
+    const exitAssessment = () => {
+        setTab('dashboard');
+        setAssessmentStep('landing');
+        setAssessmentScores({});
+        setSessionId(null);
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => { });
+        }
+    };
+
 
     // ── Profile save ────────────────────────────────────────────────────────
     async function handleProfileSave(e?: React.SyntheticEvent) {
@@ -356,29 +648,495 @@ export default function StudentDashboard() {
         } finally {
             setUploadingAvatar(false);
             // Clear input
-            e.target.value = '';
+            if (e.target) e.target.value = '';
         }
     }
 
-    // ── Start assessment ────────────────────────────────────────────────────
-    async function handleAssessment(e: React.FormEvent) {
-        e.preventDefault();
-        if (!assessDomain) { setAssessMsg({ type: 'err', msg: 'Please select a domain' }); return; }
-        setAssessing(true);
-        setAssessMsg(null);
-        try {
-            const res = await startAssessment(assessDomain);
-            setAssessMsg({
-                type: 'ok',
-                msg: `✓ Assessment complete! Domain: ${assessDomain} · PRISM Score: ${res.prism_score}`,
-            });
-            loadDomainScores();
-        } catch (e: any) {
-            setAssessMsg({ type: 'err', msg: `Error: ${e?.response?.data?.message ?? e.message}` });
-        } finally {
-            setAssessing(false);
+    const renderAssessmentContent = () => {
+        switch (assessmentStep) {
+            case 'landing':
+                return (
+                    <div className="service-container">
+                        <div className="service-card-static">
+                            {/* Header */}
+                            <div className="service-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '24px', marginBottom: '32px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                                    <div className="icon-box-primary premium-icon-box" style={{ width: 60, height: 60, borderRadius: '18px' }}>
+                                        <Award size={28} />
+                                    </div>
+                                    <div>
+                                        <h2 className="service-title" style={{ margin: 0, background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-light))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>PRISM Intelligence Engine</h2>
+                                        <p className="service-subtitle" style={{ margin: '4px 0 0' }}>
+                                            Multidimensional candidate evaluation &amp; unified intelligence profiling
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Hero Section — same grid pattern as Aptitude */}
+                            <div className="intro-container" style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'minmax(400px, 1.2fr) 0.8fr',
+                                gap: '60px',
+                                padding: '20px 0',
+                                animation: 'fadeIn 0.8s ease-out'
+                            }}>
+                                <div className="intro-content">
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: 'rgba(139, 92, 246, 0.1)', borderRadius: 20, color: 'var(--color-primary)', fontWeight: 800, fontSize: 11, letterSpacing: 1, marginBottom: 24, textTransform: 'uppercase' }}>
+                                        <Award size={14} /> Multidimensional Evaluation
+                                    </div>
+
+                                    <h1 style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 800, color: 'inherit', margin: '0 0 24px', letterSpacing: '-1px' }}>
+                                        The <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>PRISM Engine</span>
+                                    </h1>
+
+                                    <p style={{ fontSize: 16, color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: 40, maxWidth: 520 }}>
+                                        The industry's most advanced candidate evaluation pipeline. PRISM synthesizes your performance across four critical dimensions to generate a unified intelligence profile.
+                                    </p>
+
+                                    <div className="intro-feature-list" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px', marginBottom: '40px' }}>
+                                        <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                            <div className="feature-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--color-primary)', padding: 12, borderRadius: 14 }}>
+                                                <FileText size={22} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Resume AI Analysis</h4>
+                                                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Semantic mapping of your profile against domain benchmarks to identify strengths and skill gaps.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                            <div className="feature-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: 12, borderRadius: 14 }}>
+                                                <Brain size={22} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Aptitude Pipeline</h4>
+                                                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>AI-generated cognitive benchmarking spanning quantitative, logical, and verbal domains.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                            <div className="feature-icon" style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3B82F6', padding: 12, borderRadius: 14 }}>
+                                                <Cpu size={22} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Technical Synthesis</h4>
+                                                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Domain-specific adaptive testing to validate your technical depth and precision.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="intro-feature-item" style={{ display: 'flex', gap: 16 }}>
+                                            <div className="feature-icon" style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', padding: 12, borderRadius: 14 }}>
+                                                <Mic size={22} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>AI Interview</h4>
+                                                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>Real-time behavioral and communication analysis with AI-powered interview avatars.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* ── Proctoring Dropdown Box ── */}
+                                    <style>{`
+                                        details.proctoring-box > summary { list-style: none; outline: none; }
+                                        details.proctoring-box > summary::-webkit-details-marker { display: none; }
+                                        details.proctoring-box[open] .chevron { transform: rotate(180deg); }
+                                        details.proctoring-box .chevron { transition: transform 0.3s; }
+                                    `}</style>
+                                    <details className="proctoring-box" style={{ width: '100%', marginBottom: 32, background: 'rgba(239, 68, 68, 0.05)', border: '1px dashed rgba(239, 68, 68, 0.3)', borderRadius: 16 }}>
+                                        <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', cursor: 'pointer', userSelect: 'none', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(239,68,68,0.05)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--color-danger, #ef4444)', fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                                <ShieldAlert size={18} /> STRICT PROCTORING IN EFFECT
+                                            </div>
+                                            <ChevronDown size={18} color="var(--color-danger, #ef4444)" className="chevron" />
+                                        </summary>
+                                        <div style={{ padding: '0 20px 20px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+                                            <div style={{ marginBottom: 16, fontWeight: 600, color: 'var(--color-text)' }}>Violating academic integrity protocols will void your assessment. Please review:</div>
+                                            <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                <li><strong>No Tab Switching:</strong> Navigating away from the active assessment tab is prohibited.</li>
+                                                <li><strong>Fullscreen Lock:</strong> Leaving fullscreen mode midway triggers an automatic malpractice alert.</li>
+                                                <li><strong>Surroundings:</strong> Video and audio are continuously monitored during the AI Interview stage.</li>
+                                                <li><strong>Termination Policy:</strong> Accruing more than 2 warnings will result in immediate voiding of the session.</li>
+                                            </ul>
+                                        </div>
+                                    </details>
+
+                                    <button
+                                        className="btn-primary-premium"
+                                        onClick={() => setAssessmentStep('intro')}
+                                        style={{
+                                            padding: '16px 40px',
+                                            fontSize: '13px',
+                                            fontWeight: 800,
+                                            borderRadius: '16px',
+                                            background: 'var(--color-primary)',
+                                            color: 'white',
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                            boxShadow: '0 10px 30px rgba(124, 58, 237, 0.2)',
+                                            transition: 'all 0.3s ease'
+                                        }}
+                                    >
+                                        INITIALIZE PRISM ENGINE <ArrowRight size={18} />
+                                    </button>
+                                </div>
+
+                                {/* Right Column - Image */}
+                                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <div className="glow-orb" style={{ position: 'absolute', width: 350, height: 350, background: 'var(--color-primary)', filter: 'blur(100px)', opacity: 0.1, borderRadius: '50%', zIndex: 0 }} />
+                                    <img
+                                        src="/prism-engine-hero.png"
+                                        alt="PRISM Engine Assessment Pipeline"
+                                        style={{
+                                            width: '120%',
+                                            maxWidth: '520px',
+                                            height: 'auto',
+                                            zIndex: 1,
+                                            filter: 'drop-shadow(0 20px 50px rgba(0,0,0,0.1))',
+                                            animation: 'float 6s ease-in-out infinite'
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+
+
+            case 'intro':
+                return (
+                    <div className="service-container">
+                        <div className="service-card-static">
+                            {/* Header */}
+                            <div className="service-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '24px', marginBottom: '32px', position: 'relative' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                                    <button
+                                        onClick={() => setAssessmentStep('landing')}
+                                        className="btn-icon-hover"
+                                        style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--color-border)', borderRadius: 12, width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text)', cursor: 'pointer' }}
+                                    >
+                                        <ArrowRight size={20} style={{ transform: 'rotate(180deg)' }} />
+                                    </button>
+                                    <div>
+                                        <h2 className="service-title" style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>Configure Pipeline</h2>
+                                        <p className="service-subtitle" style={{ margin: '4px 0 0' }}>Select your target domain to initialize evaluation parameters.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {isStartingSession && (
+                                <div style={{
+                                    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', 
+                                    background: 'var(--color-bg)',
+                                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                                    zIndex: 9999
+                                }}>
+                                    <IconMorphLoader text="Initializing Core Engine..." />
+                                    <p style={{ color: 'var(--color-text-secondary)', marginTop: 12, fontSize: 13 }}>Establishing secure neural link to assessment cloud</p>
+                                </div>
+                            )}
+
+                            <div className="domain-selection-grid" style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                                gap: '24px',
+                                padding: '10px 0'
+                            }}>
+                                {domains.length === 0 ? (
+                                    <div style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', gridColumn: '1/-1', padding: '80px 0' }}>
+                                        <IconMorphLoader />
+                                        <p style={{ marginTop: 20, fontSize: 13, fontWeight: 600 }}>Syncing assessment nodes...</p>
+                                    </div>
+                                ) : domains.map((domain, idx) => {
+                                    const meta = DOMAIN_METADATA[domain.id] || DEFAULT_METADATA;
+                                    return (
+                                        <div
+                                            key={domain.id}
+                                            className="domain-card-premium"
+                                            style={{
+                                                animation: `slideUp 0.5s ease-out forwards`,
+                                                animationDelay: `${idx * 0.08}s`,
+                                                opacity: 0,
+                                                transform: 'translateY(20px)'
+                                            }}
+                                            onClick={() => handleStartAssessment(domain)}
+                                        >
+                                            <div className="card-pattern" />
+                                            <div className="domain-card-icon-box">
+                                                {meta.icon}
+                                            </div>
+                                            <h3 className="domain-card-title">{domain.name}</h3>
+                                            <p className="domain-card-desc">{meta.desc}</p>
+                                            <div className="domain-card-footer">
+                                                <span className="launch-text">INITIALIZE ENGINE</span>
+                                                <Sparkles size={16} />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                );
+            case 'resume':
+                return (
+                    <div style={{ position: 'relative' }}>
+                        <AssessmentResumeStage
+                            domain={assessmentDomain!}
+                            sessionId={sessionId || undefined}
+                            onComplete={async (res: any) => {
+                                setAssessmentScores(prev => ({
+                                    ...prev,
+                                    resume: res,
+                                    resumeText: res.raw_text || res.summary_text
+                                }));
+                                // Fullscreen API requires user gesture; prompt user via modal if needed.
+                                if (!document.fullscreenElement) {
+                                    setShowFullscreenGuidanceOnly(true);
+                                    setShowFullscreenReturnModal(true);
+                                }
+                                // Push score to PRISM Engine
+                                // Push score to PRISM Engine - Resume endpoint ALREADY updates the session via analyzeResume, 
+                                // but we keep this here just in case they used local fallback.
+                                if (sessionId && !sessionId.startsWith('local-') && !res.session_id) {
+                                    try {
+                                        await prismEngine.updateStageScore(sessionId, 'resume', res.score || res.resume_score || 85, res);
+                                    } catch (err) {
+                                        console.error("Failed to sync resume score", err);
+                                    }
+                                }
+
+                                // Reset cooldown timestamps so fresh start for aptitude
+                                lastMalpracticeTime.current = {};
+                                setAssessmentStep('aptitude');
+                            }}
+                        />
+                    </div>
+                );
+
+            case 'aptitude':
+                return (
+                    <AptitudePractice
+                        isAssessmentMode={true}
+                        onPipelineComplete={async (score: number) => {
+                            setAssessmentScores(prev => ({ ...prev, aptitude: score }));
+                            // Sync with Engine
+                            if (sessionId && !sessionId.startsWith('local-')) {
+                                try {
+                                    await prismEngine.updateStageScore(sessionId, 'aptitude', score);
+                                } catch (err) {
+                                    console.error("Failed to sync aptitude score", err);
+                                }
+                            }
+                            setAssessmentStep('technical');
+                        }}
+                    />
+                );
+
+            case 'technical':
+                return (
+                    <AssessmentTechnicalStage
+                        domain={assessmentDomain!}
+                        resumeText={assessmentScores.resumeText}
+                        onComplete={async (score: number) => {
+                            setAssessmentScores(prev => ({ ...prev, technical: score }));
+                            // Sync with Engine
+                            if (sessionId && !sessionId.startsWith('local-')) {
+                                try {
+                                    await prismEngine.updateStageScore(sessionId, 'technical', score);
+                                } catch (err) {
+                                    console.error("Failed to sync technical score", err);
+                                }
+                            }
+                            setAssessmentStep('interview');
+                        }}
+                    />
+                );
+
+            case 'interview':
+                return (
+                    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                        <AIInterview
+                            isAssessmentMode={true}
+                            onInterviewStateChange={(phase) => {
+                                interviewPhaseRef.current = phase;
+                                setInterviewPhase(phase);
+
+                                if (phase !== 'live') {
+                                    setActivationTimer(false);
+                                    setShowWarningModal(null);
+                                    setShowFullscreenReturnModal(false);
+                                    setShowFullscreenGuidanceOnly(false);
+                                }
+
+                                // Re-enter fullscreen once the interview actually starts
+                                if (phase === 'live') {
+                                    lastMalpracticeTime.current = {}; // Reset cooldowns
+                                    if (!document.fullscreenElement) {
+                                        // Fullscreen API requires user gesture; show modal instead of forced call.
+                                        setShowFullscreenReturnModal(true);
+                                    }
+                                }
+                            }}
+                            userName={profile?.full_name || 'Candidate'}
+                            jobTitle={assessmentDomain!}
+                            resumeContent={assessmentScores.resumeText}
+                            onExit={exitAssessment}
+                            onPipelineComplete={async (score: number) => {
+                                setAssessmentScores(prev => ({ ...prev, interview: score }));
+
+                                const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+                                const isRetryableError = (err: any): boolean => {
+                                    const status = err?.response?.status;
+                                    const code = err?.code;
+                                    if (status === 429 || (typeof status === 'number' && status >= 500)) return true;
+                                    if (!status && (code === 'ECONNABORTED' || code === 'ERR_NETWORK' || code === 'ETIMEDOUT')) return true;
+                                    if (!status && !code) return true;
+                                    return false;
+                                };
+
+                                const runWithRetry = async <T,>(
+                                    label: string,
+                                    operation: () => Promise<T>,
+                                    retries: number = 2
+                                ): Promise<T> => {
+                                    let lastErr: any;
+                                    for (let attempt = 1; attempt <= retries + 1; attempt++) {
+                                        try {
+                                            return await operation();
+                                        } catch (err: any) {
+                                            lastErr = err;
+                                            const status = err?.response?.status;
+                                            const code = err?.code;
+                                            console.warn(`[PRISM] ${label} failed (attempt ${attempt}/${retries + 1})`, {
+                                                status,
+                                                code,
+                                                message: err?.message || String(err),
+                                            });
+
+                                            if (attempt <= retries && isRetryableError(err)) {
+                                                const delayMs = Math.min(5000, 700 * Math.pow(2, attempt - 1));
+                                                await sleep(delayMs);
+                                                continue;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                    throw lastErr;
+                                };
+
+                                // 1. Submit final stage to engine & calculate report
+                                const finalSync = async () => {
+                                    // ── DIAGNOSTIC: log everything we have at this moment ──
+                                    const _snapSessionId = sessionId;
+                                    const _snapDomainId  = assessmentDomainId || assessmentDomain;
+                                    const _snapToken     = !!sessionStorage.getItem('access_token');
+                                    console.log('[PRISM] finalSync entered', {
+                                        sessionId:   _snapSessionId,
+                                        domainId:    _snapDomainId,
+                                        hasToken:    _snapToken,
+                                        interviewScore: score,
+                                        localScores: assessmentScores,
+                                    });
+
+                                    const isLocalSession = !_snapSessionId || _snapSessionId.startsWith('local-');
+                                    let engineResult: any = null;
+
+                                    if (!isLocalSession) {
+                                        // A. Sync interview score to engine (required)
+                                        await runWithRetry(
+                                            'updateStageScore(interview)',
+                                            () => prismEngine.updateStageScore(_snapSessionId, 'interview', score, {
+                                                duration: 600,
+                                                questions: 5
+                                            }),
+                                            2
+                                        );
+
+                                        // B. Trigger engine final calculation (required)
+                                        await runWithRetry(
+                                            'calculateFinalScore',
+                                            () => prismEngine.calculateFinalScore(_snapSessionId),
+                                            2
+                                        );
+
+                                        // C. Fetch engine result (required)
+                                        engineResult = await runWithRetry(
+                                            'getResult',
+                                            () => prismEngine.getResult(_snapSessionId),
+                                            2
+                                        );
+                                    }
+
+                                    if (isLocalSession) {
+                                        console.warn('[PRISM] Local session detected; skipping assessment score persistence because engine result is required.');
+                                    } else {
+                                        if (!engineResult || typeof engineResult.prism_score !== 'number') {
+                                            throw new Error('Engine result missing prism_score. Aborting persistence.');
+                                        }
+                                        const gradeValue = typeof engineResult.grade === 'string'
+                                            ? engineResult.grade
+                                            : engineResult?.grade?.grade;
+
+                                        // D. Save to DynamoDB only from engine-computed result
+                                        console.log('[PRISM] Calling saveAssessmentScore with domain:', _snapDomainId, 'score:', engineResult.prism_score);
+                                        try {
+                                            await runWithRetry(
+                                                'saveAssessmentScore',
+                                                () => saveAssessmentScore(_snapDomainId, engineResult.prism_score, {
+                                                    resume_score: engineResult.resume_score,
+                                                    aptitude_score: engineResult.aptitude_score,
+                                                    technical_score: engineResult.technical_score,
+                                                    interview_score: engineResult.interview_score,
+                                                    integrity_score: engineResult.integrity_score,
+                                                    grade: gradeValue,
+                                                    report: engineResult.report,
+                                                    session_id: _snapSessionId
+                                                }),
+                                                2
+                                            );
+                                            console.log('[PRISM] ✅ Score saved to DynamoDB:', engineResult.prism_score);
+                                        } catch (e: any) {
+                                            // Log prominently — score was NOT persisted
+                                            console.error('[PRISM] ❌ CRITICAL: saveAssessmentScore failed:', e?.response?.data || e?.message || e);
+                                        }
+                                    }
+
+                                    setAssessmentStep('result');
+                                };
+
+                                // Run final sync and wait before transitioning
+                                try {
+                                    await finalSync();
+                                } catch (err: any) {
+                                    console.error('[PRISM] ❌ finalSync failed after retries:', err?.response?.data || err?.message || err);
+                                    // Avoid leaving interview UI stuck after a valid evaluation payload.
+                                    setAssessmentStep('result');
+                                }
+                            }}
+                        />
+                    </div>
+                );
+
+            case 'result':
+                return (
+                    <AssessmentResultPage
+                        scores={assessmentScores}
+                        userName={profile?.full_name || 'Candidate'}
+                        domain={assessmentDomain!}
+                        sessionId={sessionId}
+                        onReset={exitAssessment}
+                    />
+                );
+
+            default:
+                return null;
         }
-    }
+    };
 
     function pf(field: keyof ProfileUpdatePayload, value: string | number | boolean) {
         setProfileForm(f => ({ ...f, [field]: value }));
@@ -389,6 +1147,279 @@ export default function StudentDashboard() {
     const bestScore = domainScores.length > 0
         ? domainScores.reduce((a, b) => a.prism_score > b.prism_score ? a : b)
         : null;
+
+    if (tab === 'assessment' && !['landing', 'intro'].includes(assessmentStep)) {
+        return (
+            <div className="assessment-mode-overlay">
+                <style>{`
+                    .terminate-engine-btn {
+                        position: fixed;
+                        top: 32px;
+                        right: 32px;
+                        z-index: 2000;
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 100px;
+                        display: flex;
+                        align-items: center;
+                        color: #64748b;
+                        cursor: pointer;
+                        font-weight: 600;
+                        font-size: 13px;
+                        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+                        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                        width: 40px;
+                        height: 40px;
+                        padding: 0 11px;
+                        overflow: hidden;
+                        white-space: nowrap;
+                        box-sizing: border-box;
+                    }
+                    .terminate-engine-btn .icon-wrap {
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 16px;
+                        height: 16px;
+                        flex-shrink: 0;
+                    }
+                    .terminate-engine-btn:hover {
+                        width: 162px;
+                        background: #fff1f2;
+                        border-color: #fda4af;
+                        color: #e11d48;
+                    }
+                    .terminate-engine-btn span.lbl {
+                        opacity: 0;
+                        transform: translateX(5px);
+                        transition: all 0.3s ease;
+                    }
+                    .terminate-engine-btn:hover span.lbl {
+                        opacity: 1;
+                        transform: translateX(0);
+                        margin-left: 6px;
+                    }
+                `}</style>
+                {assessmentStep !== 'result' && (
+                    <button
+                        className="terminate-engine-btn"
+                        onClick={() => setShowExitConfirmModal(true)}
+                        title="Exit Assessment"
+                    >
+                        <div className="icon-wrap"><X size={16} /></div>
+                        <span className="lbl">Terminate engine</span>
+                    </button>
+                )}
+
+                {/* ── Exit Confirmation Modal ─────────────────────────────── */}
+                {showExitConfirmModal && (
+                    <div style={{
+                        position: 'fixed', inset: 0, zIndex: 10000,
+                        background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(12px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
+                    }}>
+                        <div style={{
+                            maxWidth: 400, width: '100%', background: 'var(--color-surface)',
+                            border: '1px solid var(--color-border, #333)', borderRadius: 24,
+                            padding: '40px', textAlign: 'center',
+                            boxShadow: '0 25px 60px rgba(0,0,0,0.5)'
+                        }}>
+                            <div style={{
+                                width: 64, height: 64, borderRadius: '50%',
+                                background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239,68,68,0.3)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                margin: '0 auto 20px'
+                            }}>
+                                <AlertCircle size={32} color="var(--color-danger)" />
+                            </div>
+                            <h3 style={{ fontSize: 22, fontWeight: 900, marginBottom: 12, color: 'var(--color-text)' }}>
+                                Terminate Engine?
+                            </h3>
+                            <p style={{ color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.5, marginBottom: 24 }}>
+                                Are you sure you want to terminate the assessment engine? Your session will be aborted and progress may be lost.
+                            </p>
+                            <div style={{ display: 'flex', gap: 12 }}>
+                                <button
+                                    onClick={() => setShowExitConfirmModal(false)}
+                                    style={{
+                                        flex: 1, padding: '12px', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+                                        borderRadius: 12, color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s'
+                                    }}
+                                    onMouseEnter={e => e.currentTarget.style.background = 'var(--color-border-light)'}
+                                    onMouseLeave={e => e.currentTarget.style.background = 'var(--color-surface-alt)'}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => { setShowExitConfirmModal(false); exitAssessment(); }}
+                                    style={{
+                                        flex: 1, padding: '12px', background: 'var(--color-danger)', border: 'none',
+                                        borderRadius: 12, color: '#fff', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s'
+                                    }}
+                                    onMouseEnter={e => e.currentTarget.style.background = '#dc2626'}
+                                    onMouseLeave={e => e.currentTarget.style.background = 'var(--color-danger)'}
+                                >
+                                    Terminate
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Fullscreen Return Modal ─────────────────────────────── */}
+                {showFullscreenReturnModal && !isDisqualified && (
+                    <div style={{
+                        position: 'fixed', inset: 0, zIndex: 10000,
+                        background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(12px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
+                    }}>
+                        <div style={{
+                            maxWidth: 480, width: '100%', background: 'var(--color-surface)',
+                            border: '1px solid var(--color-border, #333)', borderRadius: 24,
+                            padding: '48px 40px', textAlign: 'center',
+                            boxShadow: '0 25px 60px rgba(0,0,0,0.5)'
+                        }}>
+                            <div style={{
+                                width: 72, height: 72, borderRadius: '50%',
+                                background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239,68,68,0.3)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                margin: '0 auto 24px'
+                            }}>
+                                <ShieldAlert size={36} color="var(--color-danger)" />
+                            </div>
+                            <h3 style={{ fontSize: 24, fontWeight: 900, marginBottom: 12, color: 'var(--color-text)' }}>
+                                {showFullscreenGuidanceOnly ? 'Return to Fullscreen' : 'Fullscreen Exited!'}
+                            </h3>
+                            <p style={{ color: 'var(--color-text-secondary)', fontSize: 15, lineHeight: 1.6, marginBottom: 24 }}>
+                                {showFullscreenGuidanceOnly
+                                    ? 'The assessment requires fullscreen mode. Please return to fullscreen to continue.'
+                                    : 'The assessment requires fullscreen mode. This violation has been logged.'}
+                            </p>
+                            {!showFullscreenGuidanceOnly && (
+                                <div style={{
+                                    background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)',
+                                    borderRadius: 14, padding: '14px 20px', marginBottom: 32,
+                                    color: 'var(--color-danger)', fontWeight: 800, fontSize: 15
+                                }}>
+                                    Warning {warningCount} / {MAX_WARNINGS} — {MAX_WARNINGS - warningCount} remaining before termination
+                                </div>
+                            )}
+                            <button
+                                onClick={returnToFullscreenFromModal}
+                                className="btn-primary-premium"
+                                style={{
+                                    width: '100%', height: 56, fontSize: 16, fontWeight: 800,
+                                    borderRadius: 16, display: 'flex', alignItems: 'center',
+                                    justifyContent: 'center', gap: 10
+                                }}
+                            >
+                                <ShieldAlert size={18} /> Return to Fullscreen
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Malpractice Warning Modal (persistent – must click to dismiss) ── */}
+                {showWarningModal && !isDisqualified && !showFullscreenReturnModal && (
+                    <div style={{
+                        position: 'fixed', inset: 0, zIndex: 10001,
+                        background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(10px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
+                    }}>
+                        <div style={{
+                            maxWidth: 460, width: '100%', background: 'var(--color-surface)',
+                            border: '1px solid var(--color-border, #333)', borderRadius: 28,
+                            padding: '48px 40px', textAlign: 'center',
+                            boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+                            animation: 'slideUp 0.3s ease-out'
+                        }}>
+                            <div style={{
+                                width: 72, height: 72, borderRadius: '50%',
+                                background: 'rgba(251, 191, 36, 0.12)', border: '1px solid rgba(251,191,36,0.3)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                margin: '0 auto 24px'
+                            }}>
+                                <AlertCircle size={36} color="#FBBF24" />
+                            </div>
+                            <h3 style={{ fontSize: 24, fontWeight: 900, marginBottom: 8, color: 'var(--color-text)' }}>
+                                Malpractice Warning
+                            </h3>
+                            <div style={{ color: 'var(--color-text-secondary)', fontSize: 15, fontWeight: 600, marginBottom: 24, lineHeight: 1.5 }}>
+                                <strong style={{ color: 'var(--color-text)' }}>
+                                    {showWarningModal === 'tab_switch' ? 'Tab / App Switch Detected' :
+                                        showWarningModal === 'focus_lost' ? 'Window Focus Lost' :
+                                            showWarningModal === 'fullscreen_exit' ? 'Fullscreen Mode Exited' :
+                                                showWarningModal === 'copy_paste' ? 'Copy/Paste Detected' :
+                                                    showWarningModal === 'keyboard_shortcut' ? 'Blocked Keyboard Shortcut' :
+                                                        showWarningModal}
+                                </strong>
+                                <br />This incident has been permanently logged.
+                            </div>
+                            <div style={{
+                                background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)',
+                                borderRadius: 14, padding: '16px 20px', marginBottom: 32
+                            }}>
+                                <div style={{ color: 'var(--color-danger)', fontSize: 20, fontWeight: 900, marginBottom: 4 }}>
+                                    Warning {warningCount} / {MAX_WARNINGS}
+                                </div>
+                                <div style={{ color: 'var(--color-danger)', fontSize: 13, fontWeight: 700 }}>
+                                    {MAX_WARNINGS - warningCount} more violation{MAX_WARNINGS - warningCount !== 1 ? 's' : ''} will permanently terminate your assessment!
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => {
+                                    setShowWarningModal(null);
+                                    // Re-enter fullscreen if they left it
+                                    if (!document.fullscreenElement) {
+                                        document.documentElement.requestFullscreen().catch(() => { });
+                                    }
+                                }}
+                                className="btn-primary-premium"
+                                style={{
+                                    width: '100%', height: 56, fontSize: 17, fontWeight: 800,
+                                    borderRadius: 16
+                                }}
+                            >
+                                I Understand — Continue Assessment
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                <div className="assessment-container">
+                    {isDisqualified ? (
+                        <div className="service-card-static" style={{ maxWidth: 600, margin: '100px auto', textAlign: 'center', border: '2px solid var(--color-danger)', background: 'var(--color-surface)', animation: 'slideUp 0.5s ease-out' }}>
+                            <ShieldAlert size={80} color="var(--color-danger)" style={{ margin: '0 auto 24px' }} />
+                            <h2 style={{ fontSize: '32px', fontWeight: 900, marginBottom: 16 }}>ASSESSMENT TERMINATED</h2>
+                            <p style={{ color: 'var(--color-text-secondary)', marginBottom: 32, fontSize: '18px', lineHeight: 1.6 }}>
+                                You exceeded the maximum allowed violations ({MAX_WARNINGS}). To maintain evaluation integrity, your session has been invalidated.
+                            </p>
+                            <div style={{ padding: '20px', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '16px', border: '1px dashed var(--color-danger)', textAlign: 'left', marginBottom: 32 }}>
+                                <h4 style={{ color: 'var(--color-danger)', marginBottom: 8, fontSize: '14px', fontWeight: 800 }}>PROCTORING LOG:</h4>
+                                <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+                                    <li>Total Violations: {warningCount}</li>
+                                    <li>Terminated at {new Date().toLocaleTimeString()}</li>
+                                    <li>Session ID: {sessionId || 'N/A'}</li>
+                                </ul>
+                            </div>
+                            <button
+                                onClick={() => {
+                                    setIsDisqualified(false);
+                                    setAssessmentStep('intro');
+                                    setAssessmentScores({});
+                                    setTab('dashboard');
+                                }}
+                                className="btn-primary-premium"
+                                style={{ background: 'var(--color-danger)', width: '100%', height: '60px', fontSize: '16px', fontWeight: 800 }}
+                            >
+                                EXIT TO DASHBOARD
+                            </button>
+                        </div>
+                    ) : renderAssessmentContent()}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="app-shell">
@@ -441,7 +1472,7 @@ export default function StudentDashboard() {
                                         ) : (
                                             <div style={{ textAlign: 'center', padding: '24px 16px', background: 'rgba(255,255,255,0.5)', borderRadius: '16px', border: '1px dashed var(--color-primary-light)' }}>
                                                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px', opacity: 0.9 }}>
-                                                    <Target size={48} color="var(--color-primary)" />
+                                                    <Award size={48} color="var(--color-primary)" />
                                                 </div>
                                                 <h3 style={{ color: 'var(--color-primary)', fontSize: '18px', marginBottom: '8px' }}>Unlock Your Potential</h3>
                                                 <p style={{ color: 'var(--color-text-secondary)', marginBottom: '20px', fontSize: '14px', lineHeight: 1.5 }}>
@@ -458,7 +1489,6 @@ export default function StudentDashboard() {
                                     <div style={{ position: 'absolute', bottom: '-20%', left: '-5%', width: '150px', height: '150px', background: 'var(--color-secondary-light, #FCE7F3)', borderRadius: '50%', filter: 'blur(40px)', opacity: 0.5, pointerEvents: 'none' }} />
                                 </section>
 
-                                {/* Column 2: Career Readiness (Resume & Interview) */}
                                 {/* Column 2: Career Readiness (Resume & Interview) */}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: '100%' }}>
                                     <div className="qa-card qa-card-primary" onClick={() => setTab('resume-analyser')}>
@@ -1094,68 +2124,6 @@ export default function StudentDashboard() {
                                     </div>
                                 </div>
                             )}
-                        </div>
-                    )}
-
-                    {/* ═══════ ASSESSMENT TAB ═══════ */}
-                    {tab === 'assessment' && (
-                        <div className="adm-panel">
-                            <h2 className="adm-section-h2" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <Target size={24} color="var(--color-primary)" /> Domain Assessment
-                            </h2>
-                            <p className="section-desc" style={{ marginBottom: 20 }}>
-                                Choose a domain to assess yourself. The assessment analyzes your resume and conducts an interview simulation for the selected domain, producing a PRISM score.
-                            </p>
-                            {!profile?.resume_version || profile.resume_version === 0 ? (
-                                <div className="status-banner status-info" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <FileText size={18} /> You need to upload a resume first. Go to the <span style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setTab('dashboard')}>Dashboard</span> tab to upload.
-                                </div>
-                            ) : (
-                                <form onSubmit={handleAssessment} noValidate>
-                                    <div className="adm-form-row">
-                                        <div className="adm-field">
-                                            <label className="adm-label">Select Domain <span className="req">*</span></label>
-                                            <select className="input" value={assessDomain} onChange={e => { setAssessDomain(e.target.value); setAssessMsg(null); }}>
-                                                <option value="">— Choose a Domain —</option>
-                                                {domains.map(d => (
-                                                    <option key={d.id} value={d.id}>{d.name}</option>
-                                                ))}
-                                            </select>
-                                            <span className="adm-hint">
-                                                You can take assessments in multiple domains. Your latest score per domain is used for ranking.
-                                            </span>
-                                        </div>
-                                        <div className="adm-field" style={{ display: 'flex', alignItems: 'flex-end' }}>
-                                            <button className="btn-accent" type="submit" disabled={assessing} style={{ width: '100%' }}>
-                                                {assessing ? <><IconMorphLoader size="sm" inline /> Assessing…</> : <><Target size={18} /> Start Assessment</>}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {assessMsg && (
-                                        <div className={`status-banner ${assessMsg.type === 'ok' ? 'status-ok' : 'status-err'}`} style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span>{assessMsg.msg}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setAssessMsg(null)}
-                                                style={{
-                                                    background: 'none',
-                                                    border: 'none',
-                                                    color: 'inherit',
-                                                    cursor: 'pointer',
-                                                    padding: '4px',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    opacity: 0.7
-                                                }}
-                                                title="Dismiss"
-                                            >
-                                                <X size={16} />
-                                            </button>
-                                        </div>
-                                    )}
-                                </form>
-                            )}
 
                             {/* Previous assessments */}
                             <h3 className="profile-section-title" style={{ marginTop: 32, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1182,7 +2150,7 @@ export default function StudentDashboard() {
                                                 <tr key={ds.domain_id}>
                                                     <td style={{ fontWeight: 600 }}>{domains.find(d => d.id === ds.domain_id)?.name ?? ds.domain_id}</td>
                                                     <td>
-                                                        <span style={{ fontWeight: 700, color: scoreColor(ds.prism_score) }}>
+                                                        <span style={{ fontWeight: 700, color: getInterpolatedScoreColor(ds.prism_score).hex }}>
                                                             {ds.prism_score.toFixed(1)}
                                                         </span>
                                                     </td>
@@ -1197,13 +2165,16 @@ export default function StudentDashboard() {
                     )}
 
                     {/* ═══════ RESUME ANALYSER TAB ═══════ */}
-                    {tab === 'resume-analyser' && <ResumeAnalyser />}
-
+                    {tab === 'resume-analyser' && (
+                        <div className="panel animate-fadeIn" style={{ background: 'transparent', boxShadow: 'none', padding: 0 }}>
+                            <ResumeAnalyser />
+                        </div>
+                    )}
 
                     {/* ═══════ INTERVIEW TAB ═══════ */}
                     {tab === 'interview' && (
                         <div className="panel animate-fadeIn" style={{ background: 'transparent', boxShadow: 'none', padding: 0 }}>
-                            <AIInterview />
+                            <AIInterview onExit={() => setTab('dashboard')} />
                         </div>
                     )}
 
@@ -1227,115 +2198,123 @@ export default function StudentDashboard() {
                         <SettingsTab />
                     )}
 
-                    {/* ═══════ APTITUDE TAB ═══════ */}
-                    {tab === 'aptitude' && (
-                        <AptitudePractice />
+                    {/* ═══════ PRISM ENGINE TAB (Landing/Intro) ═══════ */}
+                    {tab === 'assessment' && (['landing', 'intro'].includes(assessmentStep)) && (
+                        <div className="panel animate-fadeIn" style={{ background: 'transparent', boxShadow: 'none', padding: 0 }}>
+                            {renderAssessmentContent()}
+                        </div>
                     )}
 
+                    {/* ═══════ APTITUDE TAB ═══════ */}
+                    {tab === 'aptitude' && (
+                        <div className="panel animate-fadeIn" style={{ background: 'transparent', boxShadow: 'none', padding: 0 }}>
+                            <AptitudePractice />
+                        </div>
+                    )}
+                </div> {/* dashboard-main */}
+            </main> {/* content-area */}
 
+            {/* ── Peer Profile Modal ── */}
+            {peerProfile && createPortal(
+                <div className="modal-overlay" onClick={() => setPeerProfile(null)}>
+                    <div className="modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+                        <div className="modal-header" style={{ paddingBottom: 0 }}>
+                            <h1 className="modal-title">Student Profile</h1>
+                            <button className="modal-close" onClick={() => setPeerProfile(null)} aria-label="Close">
+                                <X size={20} />
+                            </button>
+                        </div>
 
-                    {/* ── Peer Profile Modal ── */}
-                    {peerProfile && createPortal(
-                        <div className="modal-overlay" onClick={() => setPeerProfile(null)}>
-                            <div className="modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
-                                <div className="modal-header" style={{ paddingBottom: 0 }}>
-                                    <h1 className="modal-title">Student Profile</h1>
-                                    <button className="modal-close" onClick={() => setPeerProfile(null)} aria-label="Close">
-                                        <X size={20} />
-                                    </button>
-                                </div>
-
-                                <div className="modal-body">
-                                    <div className="peer-header">
-                                        <UserAvatar
-                                            name={peerProfile.full_name || ''}
-                                            avatarUrl={peerProfile.avatar_url}
-                                            rank={globalPeerRank}
-                                            streak={peerProfile.streak_count}
-                                            showGameBadge={peerProfile.show_game_badge !== false}
-                                            size="lg"
-                                        />
-                                        <div className="peer-info">
-                                            <h2 className="peer-name">{peerProfile.full_name}</h2>
-                                            <div className="peer-dept" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                <MapPin size={14} /> {peerProfile.department_id}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="peer-stats-row">
-                                        <div className="peer-stat-card">
-                                            <span className="peer-stat-label">Academic Year</span>
-                                            <span className="peer-stat-value">{peerProfile.year_of_study || 'N/A'} Year</span>
-                                        </div>
-                                        <div className="peer-stat-card" style={{ borderLeft: '4px solid var(--color-primary)' }}>
-                                            <span className="peer-stat-label">Current CGPA</span>
-                                            <span className="peer-stat-value" style={{ color: 'var(--color-primary)' }}>
-                                                {peerProfile.current_cgpa ? Number(peerProfile.current_cgpa).toFixed(2) : 'N/A'}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {peerProfile.skills && (
-                                        <>
-                                            <h3 className="peer-section-title">
-                                                <Lightbulb size={16} /> Skills & Expertise
-                                            </h3>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
-                                                {peerProfile.skills.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map(s => (
-                                                    <span key={s} className="chip" style={{ background: 'var(--color-surface-alt)', border: '1px solid var(--color-border-light)' }}>
-                                                        {s}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </>
-                                    )}
-
-                                    <h3 className="peer-section-title">
-                                        <Mail size={16} /> Contact & Links
-                                    </h3>
-                                    <div className="peer-contact-grid">
-                                        <div className="peer-contact-item">
-                                            <span className="peer-contact-icon"><Mail size={14} /></span>
-                                            <span className="peer-contact-text">{peerProfile.personal_email || 'No email provided'}</span>
-                                        </div>
-                                        {peerProfile.linkedin_url && peerProfile.linkedin_url.trim() !== "" && (
-                                            <a href={peerProfile.linkedin_url} target="_blank" rel="noopener noreferrer" className="peer-contact-item">
-                                                <span className="peer-contact-icon"><Link2 size={14} /></span>
-                                                <span className="peer-contact-text" style={{ color: 'var(--color-primary)' }}>LinkedIn Profile</span>
-                                            </a>
-                                        )}
-                                        {peerProfile.portfolio_url && peerProfile.portfolio_url.trim() !== "" && (
-                                            <a href={peerProfile.portfolio_url} target="_blank" rel="noopener noreferrer" className="peer-contact-item">
-                                                <span className="peer-contact-icon"><Globe size={14} /></span>
-                                                <span className="peer-contact-text" style={{ color: 'var(--color-primary)' }}>Portfolio / Resume</span>
-                                            </a>
-                                        )}
-                                    </div>
-
-                                    <h3 className="peer-section-title">
-                                        <MessageSquare size={16} /> About
-                                    </h3>
-                                    <div className="peer-bio-box">
-                                        {peerProfile.bio || 'This student hasn\'t added a bio yet.'}
+                        <div className="modal-body">
+                            <div className="peer-header">
+                                <UserAvatar
+                                    name={peerProfile.full_name || ''}
+                                    avatarUrl={peerProfile.avatar_url}
+                                    rank={globalPeerRank}
+                                    streak={peerProfile.streak_count}
+                                    showGameBadge={peerProfile.show_game_badge !== false}
+                                    size="lg"
+                                />
+                                <div className="peer-info">
+                                    <h2 className="peer-name">{peerProfile.full_name}</h2>
+                                    <div className="peer-dept" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <MapPin size={14} /> {peerProfile.department_id}
                                     </div>
                                 </div>
                             </div>
-                        </div>,
-                        document.body
-                    )}
 
-                    {/* Loading Overlay */}
-                    {peerLoading && <IconMorphLoader overlay text="Fetching profile..." />}
+                            <div className="peer-stats-row">
+                                <div className="peer-stat-card">
+                                    <span className="peer-stat-label">Academic Year</span>
+                                    <span className="peer-stat-value">{peerProfile.year_of_study || 'N/A'} Year</span>
+                                </div>
+                                <div className="peer-stat-card" style={{ borderLeft: '4px solid var(--color-primary)' }}>
+                                    <span className="peer-stat-label">Current CGPA</span>
+                                    <span className="peer-stat-value" style={{ color: 'var(--color-primary)' }}>
+                                        {peerProfile.current_cgpa ? Number(peerProfile.current_cgpa).toFixed(2) : 'N/A'}
+                                    </span>
+                                </div>
+                            </div>
 
-                    {/* Error Banner */}
-                    {peerErr && (
-                        <div className="status-banner status-err" style={{ position: 'fixed', bottom: 20, right: 20, zIndex: 10001 }}>
-                            {peerErr} <button onClick={() => setPeerErr('')} style={{ color: 'inherit', background: 'none', border: 'none', marginLeft: 10, cursor: 'pointer' }}>✕</button>
+                            {peerProfile.skills && (
+                                <>
+                                    <h3 className="peer-section-title">
+                                        <Lightbulb size={16} /> Skills & Expertise
+                                    </h3>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
+                                        {peerProfile.skills.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map(s => (
+                                            <span key={s} className="chip" style={{ background: 'var(--color-surface-alt)', border: '1px solid var(--color-border-light)' }}>
+                                                {s}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+
+                            <h3 className="peer-section-title">
+                                <Mail size={16} /> Contact & Links
+                            </h3>
+                            <div className="peer-contact-grid">
+                                <div className="peer-contact-item">
+                                    <span className="peer-contact-icon"><Mail size={14} /></span>
+                                    <span className="peer-contact-text">{peerProfile.personal_email || 'No email provided'}</span>
+                                </div>
+                                {peerProfile.linkedin_url && peerProfile.linkedin_url.trim() !== "" && (
+                                    <a href={peerProfile.linkedin_url} target="_blank" rel="noopener noreferrer" className="peer-contact-item">
+                                        <span className="peer-contact-icon"><Link2 size={14} /></span>
+                                        <span className="peer-contact-text" style={{ color: 'var(--color-primary)' }}>LinkedIn Profile</span>
+                                    </a>
+                                )}
+                                {peerProfile.portfolio_url && peerProfile.portfolio_url.trim() !== "" && (
+                                    <a href={peerProfile.portfolio_url} target="_blank" rel="noopener noreferrer" className="peer-contact-item">
+                                        <span className="peer-contact-icon"><Globe size={14} /></span>
+                                        <span className="peer-contact-text" style={{ color: 'var(--color-primary)' }}>Portfolio / Resume</span>
+                                    </a>
+                                )}
+                            </div>
+
+                            <h3 className="peer-section-title">
+                                <MessageSquare size={16} /> About
+                            </h3>
+                            <div className="peer-bio-box">
+                                {peerProfile.bio || 'This student hasn\'t added a bio yet.'}
+                            </div>
                         </div>
-                    )}
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* Loading Overlay */}
+            {peerLoading && <IconMorphLoader overlay text="Fetching profile..." />}
+
+            {/* Error Banner */}
+            {peerErr && (
+                <div className="status-banner status-err" style={{ position: 'fixed', bottom: 20, right: 20, zIndex: 10001 }}>
+                    {peerErr} <button onClick={() => setPeerErr('')} style={{ color: 'inherit', background: 'none', border: 'none', marginLeft: 10, cursor: 'pointer' }}>✕</button>
                 </div>
-            </main>
+            )}
+
             {tab === 'dashboard' && showScrollTop && (
                 <button
                     onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

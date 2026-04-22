@@ -1,16 +1,16 @@
 import NavBar from '../components/NavBar';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../auth/AuthContext';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { createStudent, getStudentProfile } from '../api/hod';
 import { getMyProfile } from '../api/student';
 import { getConfig } from '../api/client';
-import { getHodAnalytics, getHodStudents, deleteUser, getGlobalRankings } from '../api/admin';
+import { getHodAnalytics, getHodStudents, deleteUser, getGlobalRankings, getPrismSessions } from '../api/admin';
 import type { CreateStudentPayload } from '../api/hod';
 import type { StudentProfile } from '../api/student';
-import type { Analytics, StudentListItem } from '../api/admin';
+import type { Analytics, StudentListItem, PrismSessionRecord } from '../api/admin';
 import ScoreCard, { getInterpolatedScoreColor } from '../components/ScoreCard';
 import FeedTab from '../components/admin/FeedTab';
 import SettingsTab from '../components/SettingsTab';
@@ -52,15 +52,49 @@ const bubbleSortSearch = <T extends { full_name: string; reg_no: string; email?:
     return [...matches, ...nonMatches];
 };
 
-function scoreColor(s: number) {
-    return getInterpolatedScoreColor(s).hex;
-}
+const scoreColor = (s: number) =>
+    s >= 75 ? 'var(--color-success)' :
+        s >= 50 ? 'var(--color-primary)' :
+            s >= 35 ? 'var(--color-warning)' :
+                'var(--color-error)';
+
+const renderAiContent = (val: any): React.ReactNode => {
+    if (!val) return null;
+    if (typeof val === 'string') return val;
+    if (Array.isArray(val)) {
+        return (
+            <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
+                {val.map((item, i) => <li key={i}>{renderAiContent(item)}</li>)}
+            </ul>
+        );
+    }
+    if (typeof val === 'object') {
+        if (val.priority && val.area && val.action) {
+            return (
+                <div style={{ marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: val.priority === 'High' ? '#fee2e2' : '#fef3c7', color: val.priority === 'High' ? '#b91c1c' : '#92400e', marginRight: 8, fontWeight: 700 }}>{val.priority}</span>
+                    <strong>{val.area}</strong>: {val.action}
+                </div>
+            );
+        }
+        return JSON.stringify(val);
+    }
+    return String(val);
+};
 
 export default function HodDashboard() {
     const { setUserInfo } = useAuth();
     const [tab, setTab] = useState<Tab>('overview');
     const [hodDept, setHodDept] = useState('');
     const [domains, setDomains] = useState<{ id: string; name: string }[]>([]);
+
+    // Reset to top whenever a new sidebar tab is selected.
+    useEffect(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document
+            .querySelectorAll<HTMLElement>('.content-area, .adm-main, .adm-page-content')
+            .forEach((el) => el.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    }, [tab]);
 
     // Analytics (Overview) State
     const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -106,6 +140,8 @@ export default function HodDashboard() {
     const [profileLoading, setProfileLoading] = useState(false);
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [error, setError] = useState('');
+    const [prismSessions, setPrismSessions] = useState<PrismSessionRecord[]>([]);
+    const [sessionsLoading, setSessionsLoading] = useState(false);
 
 
 
@@ -120,6 +156,17 @@ export default function HodDashboard() {
     const [showDatabaseExportConfirm, setShowDatabaseExportConfirm] = useState(false);
     const [studentsViewMode, setStudentsViewMode] = useState<'student' | 'database'>('student');
     const [globalScoreMap, setGlobalScoreMap] = useState<Record<string, string>>({});
+    const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+
+    const recentSessionsByDomain = useMemo(() => {
+        const map: Record<string, PrismSessionRecord> = {};
+        [...prismSessions]
+            .sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime())
+            .forEach((s: PrismSessionRecord) => {
+                if (!map[s.domain]) map[s.domain] = s;
+            });
+        return Object.values(map);
+    }, [prismSessions]);
 
     // Peer Profile (Cross-Dept) State
     const [peerProfile, setPeerProfile] = useState<Partial<StudentProfile> | null>(null);
@@ -350,7 +397,7 @@ export default function HodDashboard() {
         setStudentsLoading(true);
         try {
             const data = await getHodStudents();
-            const sortedStudents = (data.students || []).sort((a: any, b: any) => 
+            const sortedStudents = (data.students || []).sort((a: any, b: any) =>
                 (a.full_name || '').localeCompare(b.full_name || '')
             );
             setAllStudents(sortedStudents);
@@ -469,6 +516,22 @@ export default function HodDashboard() {
         try {
             const p = await getStudentProfile(userId);
             setViewingProfile(p);
+
+            // Fetch PRISM session history (HOD only for their own dept students)
+            if (p.reg_no) {
+                setSessionsLoading(true);
+                try {
+                    const sessions = await getPrismSessions(p.reg_no, true); // isHod = true
+                    setPrismSessions(sessions);
+                } catch (err: any) {
+                    console.error("Failed to fetch PRISM sessions:", err);
+                    setError(err.response?.data?.message || "Failed to fetch assessment history. Check AWS Lambda logs.");
+                } finally {
+                    setSessionsLoading(false);
+                }
+            } else {
+                setPrismSessions([]);
+            }
         } catch (e: any) {
             setError(e?.response?.data?.message ?? 'Failed to load profile');
         } finally {
@@ -566,7 +629,7 @@ export default function HodDashboard() {
                                 </div>
                             </div>
                             <div className="kpi-card-premium">
-                                <div className="kpi-icon-box" style={{ background: `${scoreColor(analytics.overall_average_prism)}18`, color: scoreColor(analytics.overall_average_prism) }}>
+                                <div className="kpi-icon-box" style={{ background: 'rgba(192, 38, 211, 0.1)', color: '#c026d3' }}>
                                     <LineChart size={28} />
                                 </div>
                                 <div className="kpi-content">
@@ -725,7 +788,12 @@ export default function HodDashboard() {
                                                             <span className="podium-dept" style={{ fontSize: 10 }}>{s.domain_id}</span>
                                                         </td>
                                                         <td style={{ textAlign: 'right' }}>
-                                                            <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}15`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}30`, padding: '6px 12px', borderRadius: '10px', fontWeight: 800 }}>
+                                                            <span style={{
+                                                                fontSize: '15px',
+                                                                fontWeight: 900,
+                                                                color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                display: 'inline-block'
+                                                            }}>
                                                                 {s.prism_score.toFixed(1)}
                                                             </span>
                                                         </td>
@@ -841,7 +909,12 @@ export default function HodDashboard() {
                                                                 <td className="mono">{s.reg_no}</td>
                                                                 <td className="mono">{s.domain_id}</td>
                                                                 <td>
-                                                                    <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}18`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}40` }}>
+                                                                    <span style={{
+                                                                        fontSize: '15px',
+                                                                        fontWeight: 900,
+                                                                        color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                        display: 'inline-block'
+                                                                    }}>
                                                                         {s.prism_score.toFixed(1)}
                                                                     </span>
                                                                 </td>
@@ -995,7 +1068,12 @@ export default function HodDashboard() {
                                                                                     <td className="mono" style={{ padding: '12px 16px' }}>{s.reg_no}</td>
                                                                                     <td className="mono" style={{ padding: '12px 16px' }}>{s.department_id}</td>
                                                                                     <td style={{ padding: '12px 16px' }}>
-                                                                                        <span className="adm-score-pill" style={{ background: `${scoreColor(s.prism_score)}18`, color: scoreColor(s.prism_score), border: `1.5px solid ${scoreColor(s.prism_score)}40` }}>
+                                                                                        <span style={{
+                                                                                            fontSize: '15px',
+                                                                                            fontWeight: 900,
+                                                                                            color: getInterpolatedScoreColor(s.prism_score).hex,
+                                                                                            display: 'inline-block'
+                                                                                        }}>
                                                                                             {Number(s.prism_score).toFixed(1)}
                                                                                         </span>
                                                                                     </td>
@@ -1134,8 +1212,8 @@ export default function HodDashboard() {
                                             <tbody>
                                                 {(() => {
                                                     const filtered = studentsSearch.trim()
-                                                        ? allStudents.filter(s => 
-                                                            (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) || 
+                                                        ? allStudents.filter(s =>
+                                                            (s.full_name || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                                                             (s.reg_no || '').toLowerCase().includes(studentsSearch.toLowerCase()) ||
                                                             (s.email || '').toLowerCase().includes(studentsSearch.toLowerCase())
                                                         )
@@ -1201,7 +1279,9 @@ export default function HodDashboard() {
                                                                     <td style={{ whiteSpace: 'nowrap' }}>{s.year_of_study || '—'}</td>
                                                                     <td style={{ whiteSpace: 'nowrap' }}>{s.semester || '—'}</td>
                                                                     <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{s.current_cgpa || '—'}</td>
-                                                                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{pScores}</td>
+                                                                    <td className="mono" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                                                        {pScores}
+                                                                    </td>
                                                                     <td style={{ whiteSpace: 'nowrap' }}>{s.tenth_percentage || '—'}</td>
                                                                     <td style={{ whiteSpace: 'nowrap' }}>{s.twelfth_percentage || '—'}</td>
                                                                     <td style={{ whiteSpace: 'nowrap' }}>{s.diploma_percentage || '—'}</td>
@@ -1321,11 +1401,11 @@ export default function HodDashboard() {
                                     </p>
                                 </div>
 
-                                <div 
-                                    style={{ 
-                                        border: '2px dashed rgba(var(--color-primary-rgb), 0.2)', 
-                                        borderRadius: '16px', 
-                                        padding: '40px', 
+                                <div
+                                    style={{
+                                        border: '2px dashed rgba(var(--color-primary-rgb), 0.2)',
+                                        borderRadius: '16px',
+                                        padding: '40px',
                                         textAlign: 'center',
                                         background: bulkFile ? 'rgba(var(--color-primary-rgb), 0.05)' : '#fff',
                                         transition: 'all 0.3s ease'
@@ -1339,7 +1419,7 @@ export default function HodDashboard() {
                                             {bulkFile ? (
                                                 <>
                                                     {bulkFile.name}
-                                                    <button 
+                                                    <button
                                                         onClick={(e) => {
                                                             e.preventDefault();
                                                             setBulkFile(null);
@@ -1370,7 +1450,7 @@ export default function HodDashboard() {
                                             />
                                             {bulkFile ? 'Change File' : 'Browse Files'}
                                         </label>
-                                        
+
                                         {bulkFile && (
                                             <button
                                                 className="btn-primary"
@@ -1628,6 +1708,137 @@ export default function HodDashboard() {
                             <p style={{ marginTop: 16, fontSize: 12, color: '#94a3b8' }}>
                                 Created: {viewingProfile.created_at ?? '—'} · Updated: {viewingProfile.updated_at ?? '—'}
                             </p>
+
+                            {/* PRISM Assessment History */}
+                            <h4 style={{ margin: '32px 0 16px', fontSize: 13, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <ClipboardList size={16} /> PRISM SCORES
+                            </h4>
+
+                            {sessionsLoading ? (
+                                <div style={{ padding: '20px 0', display: 'flex', justifyContent: 'center' }}>
+                                    <IconMorphLoader size="md" />
+                                </div>
+                            ) : recentSessionsByDomain.length > 0 ? (
+                                <div style={{ marginBottom: 32 }}>
+                                    {/* Horizontal Belt of Domains */}
+                                    <div style={{
+                                        display: 'flex',
+                                        overflowX: 'auto',
+                                        gap: 12,
+                                        paddingBottom: 8,
+                                        marginBottom: 16,
+                                        scrollbarWidth: 'none',
+                                        msOverflowStyle: 'none'
+                                    }} className="no-scrollbar">
+                                        {recentSessionsByDomain.map((sess: PrismSessionRecord) => (
+                                            <div
+                                                key={sess.session_id}
+                                                onClick={(e) => { e.stopPropagation(); setExpandedSessionId(expandedSessionId === sess.session_id ? null : sess.session_id); }}
+                                                style={{
+                                                    flex: '0 0 auto',
+                                                    width: 140,
+                                                    padding: '12px 16px',
+                                                    borderRadius: 16,
+                                                    border: expandedSessionId === sess.session_id ? '2px solid var(--color-primary)' : '1px solid #e2e8f0',
+                                                    background: expandedSessionId === sess.session_id ? '#f5f3ff' : '#fff',
+                                                    cursor: 'pointer',
+                                                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                                                    textAlign: 'center',
+                                                    boxShadow: expandedSessionId === sess.session_id ? '0 4px 12px rgba(124, 58, 237, 0.1)' : 'none'
+                                                }}
+                                            >
+                                                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sess.domain || 'General'}</div>
+                                                <div style={{
+                                                    fontSize: 18,
+                                                    fontWeight: 900,
+                                                    background: `linear-gradient(135deg, ${getInterpolatedScoreColor(sess.prism_score ?? 0).start}, ${getInterpolatedScoreColor(sess.prism_score ?? 0).end})`,
+                                                    WebkitBackgroundClip: 'text',
+                                                    WebkitTextFillColor: 'transparent'
+                                                }}>
+                                                    {(sess.prism_score ?? 0).toFixed(0)}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* Accordion Expansion Detail Panel */}
+                                    {expandedSessionId && (() => {
+                                        const sess = recentSessionsByDomain.find(s => s.session_id === expandedSessionId);
+                                        if (!sess) return null;
+                                        return (
+                                            <div className="card" onClick={e => e.stopPropagation()} style={{ padding: 24, border: '1px solid #e2e8f0', background: '#f8fafc', animation: 'slideDown 0.3s ease-out' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                                                    <div>
+                                                        <h5 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#1e293b' }}>{sess.domain} Latest Assessment</h5>
+                                                        <p style={{ margin: '2px 0 0', fontSize: 11, color: '#64748b' }}>Completed {new Date(sess.completed_at).toLocaleDateString()}</p>
+                                                    </div>
+                                                    <div style={{ textAlign: 'right' }}>
+                                                        <div style={{ fontSize: 11, fontWeight: 900, color: sess.grade?.color || '#64748b', textTransform: 'uppercase', border: `1px solid ${sess.grade?.color || '#e2e8f0'}`, padding: '2px 8px', borderRadius: 6 }}>
+                                                            Grade {sess.grade?.grade || '—'}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+                                                    {[
+                                                        { label: 'Resume', val: sess.resume_score, max: 1000 },
+                                                        { label: 'Aptitude', val: sess.aptitude_score, max: 1000 },
+                                                        { label: 'Technical', val: sess.technical_score, max: 1000 },
+                                                        { label: 'Interview', val: sess.interview_score, max: 1000 },
+                                                    ].map(round => (
+                                                        <div key={round.label} style={{ background: '#fff', padding: '12px 8px', borderRadius: 12, border: '1px solid #f1f5f9', textAlign: 'center' }}>
+                                                            <div style={{ fontSize: 9, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 4, fontWeight: 700 }}>{round.label}</div>
+                                                            <div style={{ fontSize: 14, fontWeight: 800 }}>
+                                                                <span style={{ color: scoreColor(round.val ?? 0) }}>{(round.val ?? 0).toFixed(0)}</span>
+                                                                <span style={{ color: '#cbd5e1', fontSize: 11, fontWeight: 400 }}> / {round.max}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                {(sess.report as any)?.summary && (
+                                                    <div style={{ marginBottom: 20 }}>
+                                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 8, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                            <Target size={12} /> Domain Summary
+                                                        </div>
+                                                        <div style={{
+                                                            fontSize: 13,
+                                                            color: '#334155',
+                                                            lineHeight: 1.6,
+                                                            background: '#fff',
+                                                            padding: 16,
+                                                            borderRadius: 12,
+                                                            border: '1px solid #f1f5f9'
+                                                        }}>
+                                                            {renderAiContent((sess.report as any).summary)}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div style={{ display: 'flex', gap: 12 }}>
+                                                    {sess.resume_url && (
+                                                        <a
+                                                            href={sess.resume_url}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="btn-outline btn-sm"
+                                                            style={{ display: 'flex', flex: 1, alignItems: 'center', gap: 8, justifyContent: 'center', background: '#fff', fontSize: 12 }}
+                                                        >
+                                                            <FileText size={14} /> Full PDF Resume
+                                                        </a>
+                                                    )}
+                                                    <button onClick={(e) => { e.stopPropagation(); setExpandedSessionId(null); }} className="btn-outline btn-sm" style={{ flex: 0.3, background: 'transparent', fontSize: 12 }}>Close</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            ) : (
+                                <div style={{ textAlign: 'center', padding: '40px 20px', background: '#f8fafc', borderRadius: 16, border: '1px dashed #e2e8f0', marginBottom: 32 }}>
+                                    <ClipboardList size={32} style={{ color: '#cbd5e1', marginBottom: 12 }} />
+                                    <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>No completed PRISM assessments found for this student.</p>
+                                </div>
+                            )}
                         </>)}
                     </div>
                 </div>

@@ -10,7 +10,10 @@ import {
     Trophy,
     Target,
     RotateCcw,
-    Sparkles
+    Sparkles,
+    AlertCircle,
+    BarChart,
+    Timer as TimerIcon
 } from 'lucide-react';
 import IconMorphLoader from './IconMorphLoader';
 import '../aptitude.css';
@@ -41,18 +44,24 @@ const TOPICS = {
     ]
 };
 
-const SECONDS_PER_QUESTION = 90;
+
 
 interface Question {
     id: number;
     text: string;
     options: { [key: string]: string };
     answer: string;
-    explanations: { [key: string]: string };
+    explanations?: { [key: string]: string };
 }
 
-export default function AptitudePractice() {
+export interface AptitudePracticeProps {
+    isAssessmentMode?: boolean;
+    onPipelineComplete?: (score: number) => void;
+}
+
+export default function AptitudePractice({ isAssessmentMode = false, onPipelineComplete }: AptitudePracticeProps) {
     const [hasStarted, setHasStarted] = useState(false);
+    const [assessmentReady, setAssessmentReady] = useState(false); // User must click to begin in assessment mode
     const [view, setView] = useState<'setup' | 'topics' | 'loading' | 'test' | 'results'>('setup');
     const [category, setCategory] = useState<string | null>(null);
     const [topic, setTopic] = useState<string | null>(null);
@@ -71,11 +80,21 @@ export default function AptitudePractice() {
 
     const timerRef = useRef<number | null>(null);
     const testStartTimeRef = useRef<number>(0);
+    const isGeneratingRef = useRef(false); // Guard: prevent concurrent Groq calls
 
     // History from local storage
     const [history, setHistory] = useState<any[]>(() =>
         JSON.parse(localStorage.getItem('prism_history') || '[]')
     );
+
+    // In assessment mode the user sees an instruction screen first.
+    // The Groq call only fires when they click "Begin Assessment" — no auto-trigger.
+    useEffect(() => {
+        if (isAssessmentMode && assessmentReady) {
+            setCategory('Mixed');
+            startTest('All Topics');
+        }
+    }, [assessmentReady]);
 
     useEffect(() => {
         return () => {
@@ -84,32 +103,54 @@ export default function AptitudePractice() {
     }, []);
 
     const startTest = async (selectedTopic: string) => {
+        // Guard: if a Groq call is already in-flight, ignore this trigger
+        if (isGeneratingRef.current) return;
+        isGeneratingRef.current = true;
+
         setTopic(selectedTopic);
         setView('loading');
 
         try {
-            const formatted = await generateAptitudeQuestions(category!, selectedTopic, level);
+            const limit = isAssessmentMode ? 20 : 10;
+            const needs_explanation = !isAssessmentMode;
+            const formatted = await generateAptitudeQuestions(
+                category || (isAssessmentMode ? 'Mixed' : 'Quantitative Aptitude'), 
+                selectedTopic, 
+                level,
+                limit,
+                needs_explanation
+            );
 
             setQuestions(formatted);
             setAnswers({});
             setCurrentIndex(0);
-            setTimerRemaining(formatted.length * SECONDS_PER_QUESTION);
+            
+            const seconds = isAssessmentMode ? (15 * 60) : (10 * 60);
+            
+            setTimerRemaining(seconds);
             testStartTimeRef.current = Date.now();
             setView('test');
-            startTimer(formatted.length * SECONDS_PER_QUESTION);
+            startTimer(seconds);
+            isGeneratingRef.current = false; // Release guard on success
         } catch (err) {
+            isGeneratingRef.current = false; // Release guard on error
             console.error(err);
-            // Fallback
-            const fallback = Array.from({ length: 10 }, (_, i) => ({
-                id: i,
-                text: `[Fallback] Service temporarily unavailable. Practicing ${selectedTopic} question ${i + 1}.`,
-                options: { A: 'Option A', B: 'Option B', C: 'Option C', D: 'Option D' },
-                answer: 'A',
-                explanations: { A: 'Fallback answer', B: '', C: '', D: '' }
-            }));
-            setQuestions(fallback);
-            setView('test');
-            startTimer(10 * SECONDS_PER_QUESTION);
+            if (isAssessmentMode) {
+                // In assessment mode, we show an error with a retry button instead of silent fallback
+                setView('error' as any); 
+            } else {
+                // Fallback for practice mode
+                const fallback = Array.from({ length: 10 }, (_, i) => ({
+                    id: i,
+                    text: `[Fallback] Service temporarily unavailable. Practicing ${selectedTopic} question ${i + 1}.`,
+                    options: { A: 'Option A', B: 'Option B', C: 'Option C', D: 'Option D' },
+                    answer: 'A',
+                    explanations: { A: 'Fallback answer', B: '', C: '', D: '' }
+                }));
+                setQuestions(fallback);
+                setView('test');
+                startTimer(10 * 60);
+            }
         }
     };
 
@@ -155,7 +196,12 @@ export default function AptitudePractice() {
         setHistory(updatedHistory);
         localStorage.setItem('prism_history', JSON.stringify(updatedHistory));
 
-        setView('results');
+        if (isAssessmentMode && onPipelineComplete) {
+            // Scale from 0-100 percent → 0-1000 for PRISM engine uniformity
+            onPipelineComplete(res.percent * 10);
+        } else {
+            setView('results');
+        }
     };
 
     const formatTime = (s: number) => {
@@ -163,6 +209,76 @@ export default function AptitudePractice() {
         const sec = s % 60;
         return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
     };
+
+    // ── ASSESSMENT MODE: Instruction Screen ──────────────────────────────────
+    if (isAssessmentMode && !assessmentReady) {
+        return (
+            <div style={{ maxWidth: 760, margin: '0 auto', padding: '20px 0' }}>
+                {/* Header badge */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
+                    <div style={{ padding: '8px 20px', background: 'rgba(139,92,246,0.12)', borderRadius: 24, color: 'var(--color-primary)', fontWeight: 800, fontSize: 12, letterSpacing: 1.5, textTransform: 'uppercase' }}>
+                        ◆ PRISM Assessment · Round 2
+                    </div>
+                </div>
+
+                {/* Title */}
+                <h1 style={{ fontSize: 36, fontWeight: 900, lineHeight: 1.15, margin: '0 0 12px', letterSpacing: '-1px' }}>
+                    Aptitude <span style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Mastery</span> Evaluation
+                </h1>
+                <p style={{ color: 'var(--color-text-muted)', fontSize: 16, lineHeight: 1.6, marginBottom: 40, maxWidth: 580 }}>
+                    AI-generated questions spanning Quantitative, Logical, and Verbal domains. Demonstrate your cognitive agility and problem-solving precision.
+                </p>
+
+                {/* Stats row */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 40 }}>
+                    {[
+                        { icon: <BarChart size={28} />, label: 'Questions', value: '20 MCQs', color: 'var(--color-primary)' },
+                        { icon: <TimerIcon size={28} />, label: 'Time Limit', value: '15 Minutes', color: '#10b981' },
+                        { icon: <Target size={28} />, label: 'AI Generated', value: 'Mixed Topics', color: '#f59e0b' },
+                    ].map(stat => (
+                        <div key={stat.label} className="service-card-static" style={{ padding: '20px 24px', textAlign: 'center', border: `1px solid ${stat.color}22` }}>
+                            <div style={{ fontSize: 28, marginBottom: 8 }}>{stat.icon}</div>
+                            <div style={{ fontSize: 22, fontWeight: 900, color: stat.color, lineHeight: 1 }}>{stat.value}</div>
+                            <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>{stat.label}</div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Instructions */}
+                <div className="service-card-static" style={{ padding: '28px 32px', marginBottom: 36, borderLeft: '4px solid var(--color-primary)' }}>
+                    <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ background: 'var(--color-primary)', color: 'white', width: 28, height: 28, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>!</span>
+                        Instructions
+                    </h3>
+                    <div style={{ display: 'grid', gap: 14 }}>
+                        {[
+                            'Each question has exactly one correct answer — choose carefully.',
+                            'You cannot return to this round once you navigate away.',
+                            'The timer starts immediately after you click Begin.',
+                            'You can navigate between questions using Previous and Next buttons.',
+                            'Questions are uniquely AI-generated for each session.',
+                        ].map((item, i) => (
+                            <div key={i} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+                                <div style={{ width: 24, height: 24, borderRadius: 6, background: 'var(--color-primary-bg)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 12, flexShrink: 0 }}>{i + 1}</div>
+                                <span style={{ color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.6, paddingTop: 2 }}>{item}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <button
+                    onClick={() => setAssessmentReady(true)}
+                    className="btn-primary-premium"
+                    style={{ width: '100%', height: 60, fontSize: 16, fontWeight: 800, borderRadius: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'var(--color-primary)', boxShadow: '0 8px 32px rgba(124,58,237,0.3)' }}
+                >
+                    <Brain size={22} /> BEGIN APTITUDE ASSESSMENT <ArrowRight size={20} />
+                </button>
+                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 12, marginTop: 16 }}>
+                    Questions are being prepared in the background. They'll be ready instantly when you begin.
+</p>
+            </div>
+        );
+    }
 
     if (view === 'setup') {
         if (!hasStarted) {
@@ -256,7 +372,7 @@ export default function AptitudePractice() {
                                         transition: 'all 0.3s ease'
                                     }}
                                 >
-                                    INITIATE MASTERY SESSION <ArrowRight size={18} />
+                                    {isAssessmentMode ? 'INITIATE ASSESSED MASTERY SESSION' : 'INITIATE MASTERY SESSION'} <ArrowRight size={18} />
                                 </button>
                             </div>
 
@@ -409,9 +525,20 @@ export default function AptitudePractice() {
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <button className="apt-back-btn" onClick={() => {
-                            if (confirm('Are you sure you want to exit? Your progress will be lost.')) setView('setup');
-                        }}>Exit Session</button>
+                        {!isAssessmentMode ? (
+                            <button className="apt-back-btn" onClick={() => {
+                                if (confirm('Are you sure you want to exit? Your progress will be lost.')) setView('setup');
+                            }}>Exit Session</button>
+                        ) : (
+                            <button
+                                className="apt-back-btn"
+                                disabled={currentIndex === 0}
+                                onClick={() => setCurrentIndex(currentIndex - 1)}
+                                style={{ display: 'flex', alignItems: 'center', gap: '6px', opacity: currentIndex === 0 ? 0.4 : 1 }}
+                            >
+                                <ArrowLeft size={16} /> Previous
+                            </button>
+                        )}
 
                         <button
                             className="btn-primary"
@@ -555,6 +682,27 @@ export default function AptitudePractice() {
                             Retry Topic <RotateCcw size={18} />
                         </button>
                     </div>
+                </div>
+            </div>
+        );
+    }
+
+    if ((view as string) === 'error') {
+        return (
+            <div className="apt-container" style={{ textAlign: 'center', paddingTop: '100px' }}>
+                <div className="service-card-static" style={{ maxWidth: 500, margin: '0 auto', padding: '40px' }}>
+                    <AlertCircle size={64} color="var(--color-danger)" style={{ margin: '0 auto 20px' }} />
+                    <h2 style={{ fontSize: '24px', fontWeight: 800, marginBottom: 12 }}>Generation Failed</h2>
+                    <p style={{ color: 'var(--color-text-secondary)', marginBottom: 32 }}>
+                        Our AI service is currently experiencing high latency. Would you like to try again?
+                    </p>
+                    <button 
+                        className="btn-primary-premium"
+                        onClick={() => startTest(topic || 'All Topics')}
+                        style={{ width: '100%', height: '54px' }}
+                    >
+                        RETRY GENERATION <RotateCcw size={18} />
+                    </button>
                 </div>
             </div>
         );

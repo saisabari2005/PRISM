@@ -17,7 +17,12 @@ import {
     Clock, 
     ArrowUpRight,
     Cpu,
-    Download
+    Download,
+    Scale,
+    Bot,
+    Zap,
+    BarChart,
+    AlertTriangle
 } from 'lucide-react';
 import IconMorphLoader from './IconMorphLoader';
 import ScoreCard from './ScoreCard';
@@ -402,14 +407,14 @@ export default function ResumeAnalyser() {
                                     
                                     if (s && typeof s === 'object') {
                                         const fields = [
-                                            { label: 'VERDICT', val: s.verdict, icon: '⚖️', color: 'var(--color-primary)' },
-                                            { label: 'ATS', val: s.ats_compatibility, icon: '🤖', color: '#10B981' },
-                                            { label: 'STRENGTHS', val: s.strengths, icon: '💪', color: 'var(--color-mint)' },
-                                            { label: 'GAPS', val: s.critical_gaps, icon: '🚨', color: 'var(--color-coral)' },
-                                            { label: 'COMPETITION', val: s.competition, icon: '📊', color: '#8B5CF6' },
-                                            { label: 'TIMELINE', val: s.timeline, icon: '⏰', color: '#F59E0B' },
-                                            { label: 'NEXT STEPS', val: s.next_steps, icon: '🎯', color: 'var(--color-secondary)' },
-                                            { label: 'BOTTOM LINE', val: s.bottom_line, icon: '💡', color: '#FBBF24', bold: true },
+                                            { label: 'VERDICT', val: s.verdict, icon: <Scale size={14} />, color: 'var(--color-primary)' },
+                                            { label: 'ATS', val: s.ats_compatibility, icon: <Bot size={14} />, color: '#10B981' },
+                                            { label: 'STRENGTHS', val: s.strengths, icon: <Zap size={14} />, color: 'var(--color-mint)' },
+                                            { label: 'GAPS', val: s.critical_gaps, icon: <AlertTriangle size={14} />, color: 'var(--color-coral)' },
+                                            { label: 'COMPETITION', val: s.competition, icon: <BarChart size={14} />, color: '#8B5CF6' },
+                                            { label: 'TIMELINE', val: s.timeline, icon: <Clock size={14} />, color: '#F59E0B' },
+                                            { label: 'NEXT STEPS', val: s.next_steps, icon: <Target size={14} />, color: 'var(--color-secondary)' },
+                                            { label: 'BOTTOM LINE', val: s.bottom_line, icon: <Lightbulb size={14} />, color: '#FBBF24', bold: true },
                                         ];
 
                                         const activeFields = fields.filter(f => isValid(f.val));
@@ -467,7 +472,7 @@ export default function ResumeAnalyser() {
                                         ))
                                     ) : (
                                         <div className="improvement-card-premium" style={{ justifyContent: 'center' }}>
-                                            <p className="empty-text" style={{ margin: 0 }}>✨ Optimization complete. No critical issues detected.</p>
+                                            <p className="empty-text" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={16} /> Optimization complete. No critical issues detected.</p>
                                         </div>
                                     )}
                                 </div>
