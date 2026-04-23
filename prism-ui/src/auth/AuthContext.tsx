@@ -44,7 +44,7 @@ function parseJwtPayload(token: string): Record<string, unknown> {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [token, setTokenState] = useState<string | null>(sessionStorage.getItem('access_token'));
+    const [token, setTokenState] = useState<string | null>(localStorage.getItem('access_token'));
     
     // Compute initial role synchronously from initial token
     const getInitialRole = (t: string | null) => {
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [userInfo, setUserInfo] = useState<UserInfo | null>(getInitialUserInfo(token));
 
     const setToken = (t: string) => {
-        sessionStorage.setItem('access_token', t);
+        localStorage.setItem('access_token', t);
         setTokenState(t);
         // Also update role immediately when token is set
         setRole(getInitialRole(t));
@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [token]);
 
     const logout = () => {
-        sessionStorage.clear();
+        localStorage.clear();
         setTokenState(null);
         setRole(null);
         setUserInfo(null);

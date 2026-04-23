@@ -89,7 +89,8 @@ export default function Callback() {
                     // Use setToken from context to ensure state synchronizes immediately
                     setToken(data.access_token);
                     
-                    if (data.id_token) sessionStorage.setItem('id_token', data.id_token);
+                    if (data.id_token) localStorage.setItem('id_token', data.id_token);
+                    if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
                     sessionStorage.removeItem('pkce_verifier');
 
                     // Decode access_token for groups + sub

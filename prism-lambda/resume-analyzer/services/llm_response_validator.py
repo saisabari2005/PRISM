@@ -213,6 +213,27 @@ class Summary(BaseModel):
         extra = "allow"
 
 
+class CourseRecommendation(BaseModel):
+    """Recommended course for a skill"""
+    title: str = Field(..., description="Course title")
+    platform: str = Field(..., description="Platform like Udemy, Coursera")
+    url: str = Field(default="#", description="Course URL")
+    duration: str = Field(default="Self-paced", description="Course duration")
+    level: str = Field(default="All Levels", description="Course difficulty level")
+    rating: Optional[float] = Field(None, description="Course rating")
+    skill: str = Field(..., description="Skill this course covers")
+
+
+class LearningPathEntry(BaseModel):
+    """Individual entry in a learning path"""
+    week: str = Field(..., description="Week or time period")
+    skill: str = Field(..., description="Skill name")
+    duration: str = Field(..., description="Duration/effort")
+    course: str = Field(..., description="Reference course title")
+    practice: str = Field(..., description="Actionable practice project/exercise")
+    outcome: str = Field(..., description="Resume impact/outcome")
+
+
 
 class ResumeAnalysisResponse(BaseModel):
     """
@@ -276,6 +297,16 @@ class ResumeAnalysisResponse(BaseModel):
     experience_gap: Optional[ExperienceGap] = Field(
         None,
         description="Experience gap analysis"
+    )
+    
+    course_recommendations: List[CourseRecommendation] = Field(
+        default_factory=list,
+        description="Personalized course recommendations"
+    )
+    
+    learning_path: List[LearningPathEntry] = Field(
+        default_factory=list,
+        description="Personalized learning path"
     )
     
     summary: Optional[Summary] = Field(

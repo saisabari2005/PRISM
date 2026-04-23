@@ -2,10 +2,10 @@
 # -----------------------------------------------------------
 
 # --- Configuration ---
-$AWS_REGION     = "ap-south-1"
+$AWS_REGION = "ap-south-1"
 $AWS_ACCOUNT_ID = "762313886437"
-$REPO_NAME      = "prism-engine"
-$IMAGE_TAG      = "latest"
+$REPO_NAME = "prism-engine"
+$IMAGE_TAG = "latest"
 
 $FULL_REPO_URL = "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO_NAME"
 
@@ -18,8 +18,8 @@ aws ecr create-repository --repository-name $REPO_NAME --region $AWS_REGION 2>$n
 Write-Host "`n--- 3. Creating DynamoDB Sessions Table (if not exists) ---" -ForegroundColor Cyan
 aws dynamodb create-table `
     --table-name PrismSessions `
-    --attribute-definitions AttributeName=session_id,AttributeType=S `
-    --key-schema AttributeName=session_id,KeyType=HASH `
+    --attribute-definitions AttributeName=session_id, AttributeType=S `
+    --key-schema AttributeName=session_id, KeyType=HASH `
     --billing-mode PAY_PER_REQUEST `
     --region $AWS_REGION 2>$null
 
@@ -48,7 +48,7 @@ Write-Host "   - Environment Variables:"
 Write-Host "       GROQ_API_KEY          = <your_key>"
 Write-Host "       RESUME_ANALYZER_URL   = <lambda_endpoint_or_other>"
 Write-Host "       INTERVIEW_TOKEN_URL   = <interview_agent_endpoint>"
-Write-Host "       CORS_ALLOWED_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'"
+Write-Host "       CORS_ALLOWED_ORIGINS = 'https://prism-ai.in,https://www.prism-ai.in, http://localhost:5173'"
 Write-Host ""
 Write-Host "2. Create Service in 'prism-interview-cluster'"
 Write-Host "   - Use FARGATE or FARGATE_SPOT"

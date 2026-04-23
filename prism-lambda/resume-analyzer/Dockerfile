@@ -19,6 +19,8 @@ COPY download_models.py ${LAMBDA_TASK_ROOT}
 RUN python -m spacy download en_core_web_sm
 
 # 2. Hugging Face BERT model (uses the script we copied)
+ENV HF_HOME=/opt/huggingface
+RUN mkdir -p /opt/huggingface && chmod 777 /opt/huggingface
 RUN python download_models.py
 
 # Copy the rest of the application code

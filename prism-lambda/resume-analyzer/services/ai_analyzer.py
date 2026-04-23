@@ -316,7 +316,8 @@ SECURITY NOTICE:
 YOUR TASK:
 1. SKILL ANALYSIS: Categorize skills and flag if they match the JD requirements.
 2. IMPROVEMENTS: Suggest 3-5 concrete, actionable fixes with clear issues and suggestions.
-3. SUMMARY: Provide a brutally honest verdict, strengths, critical gaps, and clear next steps.
+319. SUMMARY & GUIDANCE: Provide a brutally honest verdict, strengths, critical gaps, and clear next steps.
+4. GROWTH PLAN: Recommend specific courses for missing skills and a week-by-week learning path.
         
 {jd_context}
         
@@ -330,6 +331,7 @@ MANDATORY OUTPUT RULES:
 - Respond with ONLY valid JSON. No commentary.
 - Use EXACT key names as specified.
 - for "extracted_skills", set "matched" to true if it aligns with the JD.
+- Provide REAL, well-known courses (Udemy, Coursera, LinkedIn Learning) for the "course_recommendations".
 ══════════════════════════════════════════════════════════════════
 RESPOND WITH THIS JSON:
 ══════════════════════════════════════════════════════════════════
@@ -385,6 +387,27 @@ RESPOND WITH THIS JSON:
             "priority": "high|medium|low",
             "issue": "Specific issue found",
             "suggestion": "Specific actionable fix"
+        }}
+    ],
+    "course_recommendations": [
+        {{
+            "skill": "Python",
+            "title": "100 Days of Code: The Complete Python Pro Bootcamp",
+            "platform": "Udemy",
+            "url": "https://www.udemy.com/course/100-days-of-code/",
+            "duration": "60 hours",
+            "level": "Beginner to Advanced",
+            "rating": 4.7
+        }}
+    ],
+    "learning_path": [
+        {{
+            "week": "Week 1-2",
+            "skill": "Python",
+            "duration": "15 hours (~2 weeks at 8 hrs/week)",
+            "course": "100 Days of Code",
+            "practice": "Build a CLI data analysis tool using pandas.",
+            "outcome": "Add 'Python - Data Analysis' to skills section."
         }}
     ],
     "summary": {{

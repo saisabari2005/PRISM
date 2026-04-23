@@ -279,54 +279,40 @@ async def analyze_resume(request: AnalyzeRequest):
             except:
                 continue
         
-        # Get course recommendations for missing skills
-        all_missing_skills = []
-        skill_priorities = {}
+        # Extract course recommendations and learning path from unified AI result
+        course_recommendations_raw = extracted_facts.get("course_recommendations", [])
+        learning_path_raw = extracted_facts.get("learning_path", [])
         
-        # Get missing skills from skill gaps
-        for gap in skill_gaps:
-            for skill in gap.missing_skills:
-                all_missing_skills.append(skill)
-                skill_priorities[skill] = gap.priority
-        
-        # Fallback: If no skill gaps, try to extract skills from improvements
-        if not all_missing_skills:
-            # Look for skill mentions in improvement suggestions
-            common_skills = [
-                "Python", "JavaScript", "React", "Node.js", "TypeScript", "Java", "C++",
-                "SQL", "MongoDB", "Docker", "Kubernetes", "AWS", "Azure", "GCP",
-                "Git", "CI/CD", "Machine Learning", "Data Science", "TensorFlow",
-                "Communication", "Leadership", "Teamwork", "Problem Solving"
-            ]
-            
-            # Check if any skills are mentioned in improvement issues
-            for imp in improvements:
-                issue_lower = imp.issue.lower() + " " + imp.suggestion.lower()
-                for skill in common_skills:
-                    if skill.lower() in issue_lower and skill not in all_missing_skills:
-                        all_missing_skills.append(skill)
-                        skill_priorities[skill] = imp.priority
-            
-            # Also add some recommended skills based on low ATS score
-            if scores.ats_score < 60 and not all_missing_skills:
-                all_missing_skills = ["Python", "React", "AWS", "Docker"]
-        
-        recommender = get_course_recommender()
-        course_recommendations = recommender.get_recommendations(
-            missing_skills=all_missing_skills,
-            priorities=skill_priorities
-        )
-        
-        # Final fallback: If still no courses, recommend popular skills
-        if not course_recommendations:
-            default_skills = ["Python", "JavaScript", "React", "AWS", "Docker", "SQL"]
-            course_recommendations = recommender.get_recommendations(
-                missing_skills=default_skills[:4],
-                priorities={}
-            )
-        
-        # Generate learning path
-        learning_path = recommender.generate_learning_path(course_recommendations)
+        # Convert to Pydantic models for response
+        course_recommendations = []
+        for cr in course_recommendations_raw:
+            try:
+                course_recommendations.append(Course(
+                    title=cr.get("title", ""),
+                    platform=cr.get("platform", ""),
+                    url=cr.get("url", "#"),
+                    duration=cr.get("duration", ""),
+                    level=cr.get("level", ""),
+                    rating=cr.get("rating"),
+                    skill=cr.get("skill", "")
+                ))
+            except:
+                continue
+                
+        learning_path = []
+        for lp in learning_path_raw:
+            try:
+                learning_path.append(LearningPath(
+                    week=lp.get("week", ""),
+                    skill=lp.get("skill", ""),
+                    duration=lp.get("duration", ""),
+                    course=lp.get("course", ""),
+                    practice=lp.get("practice", ""),
+                    outcome=lp.get("outcome", "")
+                ))
+            except:
+                continue
+
         
         # Handle summary - can be dict (detailed) or string (simple)
         raw_summary = analysis.get("summary", "Analysis complete.")

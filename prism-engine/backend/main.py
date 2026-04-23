@@ -27,7 +27,7 @@ INTERVIEW_TOKEN_URL  = os.getenv("INTERVIEW_TOKEN_URL",  "http://localhost:7880"
 # CORS — load from env, comma-separated. Defaults to local dev origins.
 _raw_origins = os.getenv(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173"
+    "https://prism-ai.in,https://www.prism-ai.in,http://localhost:5173"
 )
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
