@@ -63,6 +63,7 @@ npm run dev
 Deploy Lambda functions from `prism-lambda` to AWS and point the frontend `VITE_API_BASE_URL` to your API Gateway endpoint.
 
 ### AI Interview Services
+This project uses [uv](https://github.com/astral-sh/uv) to manage the virtual environment and run Python services.
 ```bash
 cd temp-sai
 uv venv .venv
@@ -74,7 +75,7 @@ Create a `.env` file with `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
 Run services:
 ```bash
 uv run token_server.py
-uv run python db_based.py dev
+uv run db_based.py dev
 ```
 
 ---
