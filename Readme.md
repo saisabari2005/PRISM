@@ -65,7 +65,7 @@ Deploy Lambda functions from `prism-lambda` to AWS and point the frontend `VITE_
 ### AI Interview Services
 ```bash
 cd temp-sai
-uv venv
+uv venv .venv
 source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
