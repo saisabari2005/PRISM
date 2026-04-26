@@ -1,0 +1,14 @@
+﻿{
+    "requestContext": {
+        "http": {"method": "GET"},
+        "authorizer": {
+            "jwt": {
+                "claims": {
+                    "cognito:groups": "[\"STUDENT\"]",
+                    "sub": "test-student-sub"
+                }
+            }
+        }
+    },
+    "rawPath": "/student/peer-comparison"
+}
