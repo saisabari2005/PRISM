@@ -69,7 +69,7 @@ uv venv .venv
 source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
-Create a `.env` file with `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GROQ_API_KEY`, and a PostgreSQL DSN.
+Create a `.env` file with `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GROQ_API_KEY`, and `POSTGRES_DSN`.
 
 Run services:
 ```bash
